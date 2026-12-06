@@ -1,4 +1,5 @@
 import { detectPitch, freqToNote, centsBetween, midiToFreq, setReference } from './pitch.js';
+import { pluck, sustain, click } from './audio.js';
 import { GUITAR, findShapes, guitarSvg, pianoSvg } from './shapes.js';
 import { CHORD_TYPES, CHORD_BY_ID, ROOTS, DEGREE_NAMES, spell, chordMidis } from './chords.js';
 
@@ -365,7 +366,7 @@ function toneContext() {
   if (!state.toneCtx) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignora */ }
-    state.toneCtx = new Ctx();
+    state.toneCtx = new Ctx({ latencyHint: 'balanced' });
   }
   return state.toneCtx;
 }
@@ -389,16 +390,7 @@ function stopTone() {
   if (!tone) return;
   state.tone = null;
   clearTimeout(tone.timer);
-  const ctx = tone.ctx;
-  const now = ctx.currentTime;
-  tone.gain.gain.cancelScheduledValues(now);
-  tone.gain.gain.setValueAtTime(Math.max(tone.gain.gain.value, 0.0001), now);
-  tone.gain.gain.linearRampToValueAtTime(0.0001, now + 0.18);
-  tone.oscs.forEach((o) => o.stop(now + 0.25));
-  setTimeout(() => {
-    tone.oscs.forEach((o) => o.disconnect());
-    tone.gain.disconnect();
-  }, 320);
+  tone.voice.release();
   updateToneButton();
 }
 
@@ -416,32 +408,9 @@ function playTone(target) {
   if (!s) return;
   const ctx = toneContext();
   if (ctx.state !== 'running') ctx.resume();
-
-  const gain = ctx.createGain();
-  const now = ctx.currentTime;
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.16, now + 0.03);
-  gain.connect(ctx.destination);
-
-  // fundamental + oitava suave: som de corda, mais fácil de ouvir no celular
-  const fundamental = ctx.createOscillator();
-  fundamental.type = 'sine';
-  fundamental.frequency.value = s.freq;
-
-  const harmonic = ctx.createOscillator();
-  harmonic.type = 'triangle';
-  harmonic.frequency.value = s.freq * 2;
-  const harmonicGain = ctx.createGain();
-  harmonicGain.gain.value = 0.22;
-  harmonic.connect(harmonicGain);
-  harmonicGain.connect(gain);
-
-  fundamental.connect(gain);
-  fundamental.start(now);
-  harmonic.start(now);
-
+  const voice = sustain(ctx, s.freq);
   const timer = setTimeout(stopTone, 4000);
-  state.tone = { ctx, gain, oscs: [fundamental, harmonic], timer };
+  state.tone = { ctx, voice, timer };
   updateToneButton();
 }
 
@@ -641,25 +610,11 @@ function paintBeat(index) {
 
 function scheduleClick(time, level, beatIndex) {
   const ctx = toneContext();
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
 
   // nível 2 = primeiro tempo do compasso, 1 = tempo normal, 0 = subdivisão
   const freq = level === 2 ? 1568 : level === 1 ? 1046 : 1318;
   const peak = level === 2 ? 0.34 : level === 1 ? 0.2 : 0.11;
-
-  osc.type = 'sine';
-  osc.frequency.value = freq;
-
-  // envelope curto: clique seco, sem estourar o alto-falante
-  gain.gain.setValueAtTime(0.0001, time);
-  gain.gain.exponentialRampToValueAtTime(peak, time + 0.002);
-  gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.07);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(time);
-  osc.stop(time + 0.09);
+  click(ctx, time, freq, peak);
 
   if (level === 0) return;
 
@@ -1014,37 +969,11 @@ function newTrainQuestion() {
   updateTrainScore();
 }
 
-function scheduleTrainNote(freq, start, duration) {
-  const ctx = toneContext();
-  const gain = ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
-  gain.gain.setValueAtTime(0.18, start + Math.max(0.03, duration - 0.14));
-  gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-  gain.connect(ctx.destination);
+// nível por nota: quanto mais notas soando juntas, menor o volume de cada uma (sem estourar)
+const voiceLevel = (n) => 0.3 / Math.sqrt(Math.max(1, n));
 
-  const osc = ctx.createOscillator();
-  osc.type = 'sine';
-  osc.frequency.value = freq;
-  const harm = ctx.createOscillator();
-  harm.type = 'triangle';
-  harm.frequency.value = freq * 2;
-  const harmGain = ctx.createGain();
-  harmGain.gain.value = 0.18;
-  harm.connect(harmGain);
-  harmGain.connect(gain);
-  osc.connect(gain);
-
-  osc.start(start);
-  harm.start(start);
-  osc.stop(start + duration + 0.05);
-  harm.stop(start + duration + 0.05);
-  osc.onended = () => {
-    osc.disconnect();
-    harm.disconnect();
-    harmGain.disconnect();
-    gain.disconnect();
-  };
+function scheduleTrainNote(freq, start, duration, level) {
+  pluck(toneContext(), freq, start, duration, level);
 }
 
 function playChord(chordId, root, at, inv = 0) {
@@ -1052,8 +981,9 @@ function playChord(chordId, root, at, inv = 0) {
   if (ctx.state !== 'running') ctx.resume();
   const start = at == null ? ctx.currentTime + 0.08 : at;
   // leve dedilhado: as notas entram quase juntas, como num acorde tocado
-  chordMidis(root, CHORDS[chordId], inv).forEach((midi, i) => {
-    scheduleTrainNote(midiToFreq(midi), start + i * 0.035, 1.8);
+  const notes = chordMidis(root, CHORDS[chordId], inv);
+  notes.forEach((midi, i) => {
+    scheduleTrainNote(midiToFreq(midi), start + i * 0.035, 1.8, voiceLevel(notes.length));
   });
 }
 
@@ -1064,7 +994,7 @@ function playLayers(midis, onStep) {
   const t0 = ctx.currentTime + 0.1;
   midis.forEach((_, k) => {
     const t = t0 + k * 1.15;
-    midis.slice(0, k + 1).forEach((m, i) => scheduleTrainNote(midiToFreq(m), t + i * 0.02, 1.05));
+    midis.slice(0, k + 1).forEach((m, i) => scheduleTrainNote(midiToFreq(m), t + i * 0.02, 1.05, voiceLevel(k + 1)));
     if (onStep) setTimeout(() => onStep(k), Math.max(0, (t - ctx.currentTime) * 1000));
   });
 }
@@ -1123,8 +1053,8 @@ function playTrainQuestion(together = false) {
     const low = midiToFreq(train.root);
     const high = midiToFreq(train.root + train.interval.semi);
     if (together) {
-      scheduleTrainNote(low, now, 1.6);
-      scheduleTrainNote(high, now, 1.6);
+      scheduleTrainNote(low, now, 1.6, voiceLevel(2));
+      scheduleTrainNote(high, now, 1.6, voiceLevel(2));
     } else {
       scheduleTrainNote(low, now, 0.7);
       scheduleTrainNote(high, now + 0.85, 0.9);
@@ -1259,8 +1189,9 @@ function playLab(arpeggio) {
   const ctx = toneContext();
   if (ctx.state !== 'running') ctx.resume();
   const t0 = ctx.currentTime + 0.08;
-  chordMidis(labRootMidi(), CHORDS[lab.typeId], lab.inv).forEach((m, i) => {
-    scheduleTrainNote(midiToFreq(m), t0 + i * (arpeggio ? 0.32 : 0.035), arpeggio ? 1.6 : 2);
+  const notes = chordMidis(labRootMidi(), CHORDS[lab.typeId], lab.inv);
+  notes.forEach((m, i) => {
+    scheduleTrainNote(midiToFreq(m), t0 + i * (arpeggio ? 0.32 : 0.035), arpeggio ? 1.6 : 2, voiceLevel(notes.length));
   });
 }
 
@@ -1343,9 +1274,10 @@ el.shPlayGuitar.addEventListener('click', () => {
   if (ctx.state !== 'running') ctx.resume();
   const t0 = ctx.currentTime + 0.08;
   let k = 0;
+  const count = s.frets.filter((f) => f >= 0).length;
   s.frets.forEach((f, i) => {
     if (f < 0) return;
-    scheduleTrainNote(midiToFreq(GUITAR[i] + f), t0 + k * 0.05, 2.2);
+    scheduleTrainNote(midiToFreq(GUITAR[i] + f), t0 + k * 0.05, 2.2, voiceLevel(count));
     k += 1;
   });
 });

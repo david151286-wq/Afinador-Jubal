@@ -73,6 +73,7 @@ Estrutura
 - styles.css    visual
 - app.js        lógica (afinador, metrônomo, treino, laboratório de acordes)
 - chords.js     teoria de acordes (fórmulas, grafia das notas, inversões)
+- audio.js      síntese de som (nota dedilhada, nota contínua, clique) com limitador
 - shapes.js     formas de acorde no violão e desenhos de violão e teclado
 - pitch.js      detecção de afinação
 - sw.js         cache offline e atualização
