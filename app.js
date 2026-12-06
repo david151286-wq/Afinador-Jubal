@@ -1,13 +1,30 @@
-import { detectPitch, freqToNote, centsBetween, noteNameFromMidi, midiToFreq } from './pitch.js';
+import { detectPitch, freqToNote, centsBetween, midiToFreq, setReference } from './pitch.js';
+import { GUITAR, findShapes, guitarSvg, pianoSvg } from './shapes.js';
+import { CHORD_TYPES, CHORD_BY_ID, ROOTS, DEGREE_NAMES, spell, chordMidis } from './chords.js';
 
 /* ---------------- afinações ---------------- */
 
 const SHARP_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const FLAT_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
 
+// configurações salvas no aparelho (instrumento, tom, BPM, notação, Lá de referência...)
+const CFG_KEY = 'jubal-config';
+const cfg = (() => {
+  try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) { return {}; }
+})();
+const saveCfg = () => {
+  try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) { /* ignora */ }
+};
+const A4_LIST = [432, 435, 438, 440, 442, 444];
+const A4 = A4_LIST.includes(cfg.a4) ? cfg.a4 : 440;
+setReference(A4);
+
+const SOL = { C: 'Dó', D: 'Ré', E: 'Mi', F: 'Fá', G: 'Sol', A: 'Lá', B: 'Si' };
+const fmt = (n) => (cfg.solfege ? SOL[n[0]] + n.slice(1) : n);
+
 function noteName(midi, flats = false) {
   const names = flats ? FLAT_NAMES : SHARP_NAMES;
-  return names[((midi % 12) + 12) % 12];
+  return fmt(names[((midi % 12) + 12) % 12]);
 }
 
 // Afinações-base. O ajuste de tom (meio tom para baixo/cima) vale para todas elas.
@@ -38,7 +55,7 @@ const TUNINGS = [
   { name: 'Banjo · 5 cordas', midis: [67, 50, 55, 59, 62] },
   { name: 'Violino', midis: [55, 62, 69, 76] },
   { name: 'Violoncelo', midis: [36, 43, 50, 57] },
-].map((t) => ({ ...t, notes: t.midis.map((m) => noteName(m)).join(' ') }));
+];
 
 const TRANSPOSE_MIN = -6;
 const TRANSPOSE_MAX = 6;
@@ -89,11 +106,46 @@ const el = {
   trainKicker: document.getElementById('train-kicker'),
   trainRecord: document.getElementById('train-record'),
   guideList: document.getElementById('guide-list'),
+  trainPrompt: document.getElementById('train-prompt'),
+  chordsView: document.getElementById('chords-view'),
+  labRoot: document.getElementById('lab-root'),
+  labType: document.getElementById('lab-type'),
+  labInv: document.getElementById('lab-inv'),
+  labName: document.getElementById('lab-name'),
+  labNotes: document.getElementById('lab-notes'),
+  labFormula: document.getElementById('lab-formula'),
+  labDesc: document.getElementById('lab-desc'),
+  labStep: document.getElementById('lab-step'),
+  labPlay: document.getElementById('lab-play'),
+  labArp: document.getElementById('lab-arp'),
+  labBuild: document.getElementById('lab-build'),
+  notationSelect: document.getElementById('notation-select'),
+  a4Select: document.getElementById('a4-select'),
+  toast: document.getElementById('toast'),
+  toastMsg: document.getElementById('toast-msg'),
+  toastBtn: document.getElementById('toast-btn'),
+  iosTipClose: document.getElementById('ios-tip-close'),
+  shapesView: document.getElementById('shapes-view'),
+  shRoot: document.getElementById('sh-root'),
+  shType: document.getElementById('sh-type'),
+  shInv: document.getElementById('sh-inv'),
+  shName: document.getElementById('sh-name'),
+  shFormula: document.getElementById('sh-formula'),
+  shGuitar: document.getElementById('sh-guitar'),
+  shInfo: document.getElementById('sh-info'),
+  shPrev: document.getElementById('sh-prev'),
+  shNext: document.getElementById('sh-next'),
+  shPlayGuitar: document.getElementById('sh-play-guitar'),
+  shPiano: document.getElementById('sh-piano'),
+  shPlayPiano: document.getElementById('sh-play-piano'),
+  shArp: document.getElementById('sh-arp'),
 };
 
+const HINT_DEFAULT = el.hint.textContent.trim().replace(/\s+/g, ' ');
+
 const state = {
-  tuningIndex: 0,
-  transpose: 0, // semitons aplicados sobre a afinação escolhida
+  tuningIndex: Math.min(Math.max(0, cfg.tuning | 0), TUNINGS.length - 1),
+  transpose: Math.max(-6, Math.min(6, cfg.transpose | 0)), // semitons aplicados sobre a afinação escolhida
   strings: [],
   selected: -1, // -1 = automático (qualquer corda)
   highlight: 0,
@@ -131,10 +183,11 @@ function tuningStrings() {
 /* ---------------- instrumento ---------------- */
 
 function buildTuningSelect() {
+  el.tuningSelect.innerHTML = '';
   TUNINGS.forEach((t, i) => {
     const o = document.createElement('option');
     o.value = String(i);
-    o.textContent = `${t.name} · ${t.notes}`;
+    o.textContent = `${t.name} · ${t.midis.map((m) => noteName(m)).join(' ')}`;
     el.tuningSelect.appendChild(o);
   });
   el.tuningSelect.value = String(state.tuningIndex);
@@ -142,6 +195,8 @@ function buildTuningSelect() {
 
 el.tuningSelect.addEventListener('change', () => {
   state.tuningIndex = Number(el.tuningSelect.value);
+  cfg.tuning = state.tuningIndex;
+  saveCfg();
   state.selected = -1;
   state.highlight = 0;
   state.smoothFreq = 0;
@@ -186,6 +241,8 @@ function setTranspose(value) {
   const next = Math.max(TRANSPOSE_MIN, Math.min(TRANSPOSE_MAX, value));
   if (next === state.transpose) return;
   state.transpose = next;
+  cfg.transpose = next;
+  saveCfg();
   state.smoothFreq = 0;
   stopTone();
   applyTuning();
@@ -271,7 +328,7 @@ function resetDisplay(message) {
   el.note.classList.add('idle');
   el.octave.textContent = '';
   el.cents.textContent = '';
-  el.status.textContent = message;
+  if (el.status.textContent !== message) el.status.textContent = message;
   el.status.classList.remove('good');
   el.needle.setAttribute('class', 'needle neutral');
   el.arcFill.classList.remove('on');
@@ -307,6 +364,7 @@ function nearestStringIndex(midi) {
 function toneContext() {
   if (!state.toneCtx) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignora */ }
     state.toneCtx = new Ctx();
   }
   return state.toneCtx;
@@ -357,7 +415,7 @@ function playTone(target) {
   const s = target || referenceString();
   if (!s) return;
   const ctx = toneContext();
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume();
 
   const gain = ctx.createGain();
   const now = ctx.currentTime;
@@ -402,6 +460,7 @@ async function startListening() {
   stopTone();
   el.startBtn.disabled = true;
   try {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) { /* ignora */ }
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -416,6 +475,7 @@ async function startListening() {
     analyser.fftSize = 4096;
     analyser.smoothingTimeConstant = 0;
     source.connect(analyser);
+    state.source = source;
 
     state.stream = stream;
     state.ctx = ctx;
@@ -435,6 +495,9 @@ async function startListening() {
       resetDisplay('Permissão do microfone negada');
       el.hint.textContent =
         'Libere o microfone nas permissões do navegador (é necessário abrir por https ou usar o app instalado).';
+    } else if (err && err.name === 'NotReadableError') {
+      resetDisplay('Microfone em uso por outro app');
+      el.hint.textContent = 'Feche os outros apps que usam o microfone e tente de novo.';
     } else if (err && err.name === 'NotFoundError') {
       resetDisplay('Nenhum microfone encontrado');
       el.hint.textContent = 'Este aparelho não informou um microfone disponível.';
@@ -451,13 +514,16 @@ function stopListening() {
   state.listening = false;
   cancelAnimationFrame(state.raf);
   if (state.stream) state.stream.getTracks().forEach((t) => t.stop());
+  if (state.source) state.source.disconnect();
+  state.source = null;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* ignora */ }
   state.stream = null;
   state.analyser = null;
   state.buffer = null;
   state.smoothFreq = 0;
   el.startBtn.textContent = 'Ativar microfone';
   el.startBtn.classList.remove('listening');
-  el.hint.textContent = 'O som é processado no seu aparelho. Nada é enviado para a internet.';
+  el.hint.textContent = HINT_DEFAULT;
   resetDisplay('Toque em ativar e toque uma corda');
 }
 
@@ -470,7 +536,12 @@ function loop() {
   state.lastUpdate = now;
 
   state.analyser.getFloatTimeDomainData(state.buffer);
-  const { freq, clarity } = detectPitch(state.buffer, state.ctx.sampleRate);
+  // limita a busca à faixa útil: menos cálculo e menos erro de oitava
+  const freqs = state.strings.map((s) => s.freq);
+  const sel = state.selected >= 0 ? state.strings[state.selected].freq : 0;
+  const lo = sel ? sel / 1.7 : Math.min(...freqs) / 1.4;
+  const hi = sel ? sel * 1.7 : Math.max(...freqs) * 2.2;
+  const { freq, clarity } = detectPitch(state.buffer, state.ctx.sampleRate, lo, hi);
 
   if (!freq || freq < 28 || freq > 1300) {
     if (now - state.lastHit > 900) {
@@ -499,12 +570,13 @@ function loop() {
     const inTune = abs <= 5 && clarity > 0.6;
     paintInTune(inTune);
     el.needle.setAttribute('class', 'needle' + (inTune ? '' : abs <= 18 ? ' warm' : ' neutral'));
-    el.status.textContent = inTune ? 'No tom' : cents < 0 ? 'Afrouxe a corda' : 'Aperte a corda';
+    const msg = inTune ? 'No tom' : cents < 0 ? 'Afrouxe a corda' : 'Aperte a corda';
+    if (el.status.textContent !== msg) el.status.textContent = msg;
   };
 
   if (state.selected < 0) {
     const info = freqToNote(f);
-    showNote(info.name, info.octave);
+    showNote(noteName(info.midi, state.transpose < 0), info.octave);
     showCents(info.cents);
     setNeedle(info.cents);
     highlightString(nearestStringIndex(info.midi));
@@ -553,10 +625,12 @@ const metro = {
 };
 
 function setBpm(value) {
-  const bpm = Math.max(40, Math.min(220, Math.round(value)));
+  const bpm = Math.max(20, Math.min(300, Math.round(value)));
   metro.bpm = bpm;
   el.bpmValue.textContent = String(bpm);
   el.bpmRange.value = String(bpm);
+  cfg.bpm = bpm;
+  saveCfg();
 }
 
 function paintBeat(index) {
@@ -612,10 +686,20 @@ function metroTick() {
   }
 }
 
+let wakeLock = null;
+async function requestWake() {
+  try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) { /* ignora */ }
+}
+function releaseWake() {
+  try { if (wakeLock) wakeLock.release(); } catch (e) { /* ignora */ }
+  wakeLock = null;
+}
+
 function startMetronome() {
   const ctx = toneContext();
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume();
   metro.playing = true;
+  requestWake();
   metro.beat = 0;
   metro.sub = 0;
   metro.nextTime = ctx.currentTime + 0.08;
@@ -629,6 +713,7 @@ function stopMetronome() {
   if (!metro.playing) return;
   metro.playing = false;
   clearInterval(metro.timer);
+  releaseWake();
   el.metroBtn.textContent = 'Começar';
   el.metroBtn.classList.remove('listening');
   paintBeat(-1);
@@ -689,6 +774,8 @@ function buildBeatDots(count) {
 
 function setMeter(label) {
   metro.meter = label;
+  cfg.meter = label;
+  saveCfg();
   metro.beats = Number(label.split('/')[0]);
   metro.beat = 0;
   metro.sub = 0;
@@ -699,6 +786,8 @@ function setMeter(label) {
 
 function setSubdiv(value) {
   metro.subdiv = value;
+  cfg.subdiv = value;
+  saveCfg();
   metro.sub = 0;
   el.subdivSelect.value = String(value);
 }
@@ -738,79 +827,51 @@ const INTERVALS = [
   { semi: 12, label: '8ª justa' },
 ];
 
-const CHORDS = {
-  major: {
-    label: 'Maior',
-    intervals: [0, 4, 7],
-    notes: 'C · E · G',
-    desc: 'O acorde mais comum: fundamental, terça maior e quinta. Soa alegre e estável.',
-  },
-  minor: {
-    label: 'Menor',
-    intervals: [0, 3, 7],
-    notes: 'C · E♭ · G',
-    desc: 'A terça desce meio tom em relação ao maior. Soa mais melancólico, sério ou triste.',
-  },
-  maj7: {
-    label: 'Sétima maior',
-    intervals: [0, 4, 7, 11],
-    notes: 'C · E · G · B',
-    desc: 'Acorde maior com uma sétima quase colada na oitava. Dá um brilho sonhador, de bossa e jazz.',
-  },
-  dom7: {
-    label: 'Sétima',
-    intervals: [0, 4, 7, 10],
-    notes: 'C · E · G · B♭',
-    desc: 'Acorde maior com sétima menor: cria tensão que pede para resolver no acorde seguinte. É a cara do blues e do samba.',
-  },
-  min7: {
-    label: 'Menor com sétima',
-    intervals: [0, 3, 7, 10],
-    notes: 'C · E♭ · G · B♭',
-    desc: 'O menor com uma sétima em cima: som redondo, de jazz, soul e bossa nova.',
-  },
-  dim: {
-    label: 'Diminuto',
-    intervals: [0, 3, 6],
-    notes: 'C · E♭ · G♭',
-    desc: 'Duas terças menores empilhadas. Soa tenso e instável, quase misterioso.',
-  },
-  aug: {
-    label: 'Aumentado',
-    intervals: [0, 4, 8],
-    notes: 'C · E · G♯',
-    desc: 'A quinta sobe meio tom. Soa estranho e flutuante, como se não fosse repousar.',
-  },
-  sus4: {
-    label: 'Sus4',
-    intervals: [0, 5, 7],
-    notes: 'C · F · G',
-    desc: 'A quarta ocupa o lugar da terça, então não é maior nem menor: fica suspenso, “no ar”.',
-  },
-};
+const CHORDS = CHORD_BY_ID;
+const ALL_CHORDS = CHORD_TYPES.map((t) => t.id);
+const INV_LABELS = ['Fundamental', '1ª inversão', '2ª inversão'];
 
 // O desafio fica mais difícil a cada 3 acertos: mais tipos de acorde para distinguir.
-const CHALLENGE_LEVELS = [
+const CHORD_LEVELS = [
   ['major', 'minor'],
   ['major', 'minor', 'maj7', 'dom7'],
   ['major', 'minor', 'maj7', 'dom7', 'min7', 'dim'],
   ['major', 'minor', 'maj7', 'dom7', 'min7', 'dim', 'aug', 'sus4'],
+  ['major', 'minor', 'maj7', 'dom7', 'min7', 'dim', 'aug', 'sus4', 'sus2', 'six', 'min6', 'add9', 'm7b5'],
+  ALL_CHORDS,
+];
+const FORM_LEVELS = [
+  ['major', 'minor', 'dim', 'aug'],
+  ['major', 'minor', 'dim', 'aug', 'sus2', 'sus4', 'maj7', 'dom7', 'min7'],
+  ALL_CHORDS,
 ];
 
-const RECORDS_KEY = 'afina-ritmo-recordes';
+const q = (t) => `\u201c${t}\u201d`;
+const MODES = {
+  interval: { title: 'Qual é o intervalo?', play: 'Ouvir o intervalo', next: 'Próximo intervalo',
+    hint: `Toque em ${q('Ouvir o intervalo')} e escolha uma das opções.` },
+  note: { title: 'Qual é a nota?', play: 'Ouvir a nota', next: 'Próxima nota',
+    hint: `Toque em ${q('Ouvir a nota')} e escolha qual é.` },
+  chord: { title: 'O acorde é maior ou menor?', play: 'Ouvir o acorde', next: 'Próximo acorde',
+    hint: `Toque em ${q('Ouvir o acorde')} e diga se é maior ou menor.` },
+  challenge: { title: 'Que acorde é este?', play: 'Ouvir o acorde', next: 'Continuar',
+    hint: `Toque em ${q('Ouvir o acorde')} e diga qual é. A cada 3 acertos entram acordes mais difíceis.` },
+  formation: { title: 'Que acorde tem estas notas?', play: 'Ouvir o acorde', next: 'Próximo acorde',
+    hint: 'Leia as notas, escolha o acorde e depois ouça como ele é montado, nota por nota.' },
+  inversion: { title: 'Qual é a posição do acorde?', play: 'Ouvir o acorde', next: 'Próximo acorde',
+    hint: 'Ouça a nota mais grave: fundamental (raiz embaixo), 1ª inversão (terça embaixo) ou 2ª (quinta embaixo).' },
+};
+
+const RECORDS_KEY = 'jubal-recordes';
 
 function loadRecords() {
+  const out = Object.fromEntries(Object.keys(MODES).map((k) => [k, 0]));
   try {
-    const data = JSON.parse(localStorage.getItem(RECORDS_KEY) || '{}');
-    return {
-      interval: Number(data.interval) || 0,
-      note: Number(data.note) || 0,
-      chord: Number(data.chord) || 0,
-      challenge: Number(data.challenge) || 0,
-    };
-  } catch (e) {
-    return { interval: 0, note: 0, chord: 0, challenge: 0 };
-  }
+    const raw = localStorage.getItem(RECORDS_KEY) || localStorage.getItem('afina-ritmo-recordes') || '{}';
+    const data = JSON.parse(raw);
+    Object.keys(out).forEach((k) => { out[k] = Number(data[k]) || 0; });
+  } catch (e) { /* ignora dados inválidos */ }
+  return out;
 }
 
 const records = loadRecords();
@@ -819,16 +880,16 @@ function saveRecords() {
   try {
     localStorage.setItem(RECORDS_KEY, JSON.stringify(records));
   } catch (e) {
-    /* modo privado do navegador pode bloquear; o recorde vale só nesta sessão */
+    /* modo privado pode bloquear; o recorde vale só nesta sessão */
   }
 }
 
 const train = {
-  // 'interval' = intervalo; 'note' = nota; 'chord' = maior/menor; 'challenge' = desafio
   mode: 'interval',
   root: 60,
   interval: INTERVALS[7],
   chordId: 'major',
+  inv: 0,
   over: false,
   target: '',
   options: [],
@@ -838,6 +899,10 @@ const train = {
   total: 0,
   streak: 0,
 };
+
+const optLabel = (t) => (t.sym ? `${t.label} · ${t.sym}` : t.label);
+const rootMidiFor = (pc) => 55 + ((pc - 7 + 12) % 12); // raízes entre Sol3 e Fá♯4
+const pick = (list) => list[randomInt(0, list.length - 1)];
 
 function randomInt(min, max) {
   return min + Math.floor(Math.random() * (max - min + 1));
@@ -853,48 +918,29 @@ function shuffled(list) {
 }
 
 function challengeLevel() {
-  return Math.min(CHALLENGE_LEVELS.length - 1, Math.floor(train.streak / 3));
+  return Math.min(CHORD_LEVELS.length - 1, Math.floor(train.streak / 3));
 }
 
 function updateTrainScore() {
   if (train.mode === 'challenge') {
     el.trainScore.textContent = String(train.streak);
     el.trainStreak.textContent = `Nível ${challengeLevel() + 1}`;
-    el.trainRecord.textContent = `Recorde ${records.challenge}`;
   } else {
     el.trainScore.textContent = `${train.correct} de ${train.total}`;
     el.trainStreak.textContent = `Sequência ${train.streak}`;
-    el.trainRecord.textContent = `Recorde ${records[train.mode] || 0}`;
   }
+  el.trainRecord.textContent = `Recorde ${records[train.mode] || 0}`;
   el.trainKicker.textContent = train.mode === 'challenge' ? 'Desafio de ouvido' : 'Treino de ouvido';
 }
 
 function updateTrainModeUi() {
-  const notes = train.mode === 'note';
-  const chord = train.mode === 'chord';
-  const challenge = train.mode === 'challenge';
-  el.trainTitle.textContent = notes
-    ? 'Qual é a nota?'
-    : challenge
-      ? 'Que acorde é este?'
-      : chord
-        ? 'O acorde é maior ou menor?'
-        : 'Qual é o intervalo?';
-  el.trainPlay.textContent = notes
-    ? 'Ouvir a nota'
-    : chord || challenge
-      ? 'Ouvir o acorde'
-      : 'Ouvir o intervalo';
-  el.trainBoth.hidden = notes || chord || challenge;
-  el.trainNext.textContent = notes
-    ? 'Próxima nota'
-    : challenge
-      ? 'Continuar'
-      : chord
-        ? 'Próximo acorde'
-        : 'Próximo intervalo';
-  el.trainAnswers.classList.toggle('many', notes);
-  el.trainActions.classList.toggle('solo', notes || chord || challenge);
+  const M = MODES[train.mode];
+  el.trainTitle.textContent = M.title;
+  el.trainPlay.textContent = M.play;
+  el.trainNext.textContent = M.next;
+  el.trainBoth.hidden = train.mode !== 'interval';
+  el.trainAnswers.classList.toggle('many', train.mode === 'note');
+  el.trainActions.classList.toggle('solo', train.mode !== 'interval');
   el.trainModes.querySelectorAll('.train-mode').forEach((b) => {
     const on = b.dataset.mode === train.mode;
     b.classList.toggle('active', on);
@@ -916,45 +962,55 @@ function renderTrainAnswers() {
 }
 
 function newTrainQuestion() {
+  const m = train.mode;
   train.answered = false;
   train.played = false;
+  el.trainPrompt.hidden = true;
 
-  if (train.mode === 'note') {
+  if (m === 'note') {
     train.root = randomInt(55, 76);
     train.target = noteName(train.root);
-    train.options = shuffled(SHARP_NAMES);
-  } else if (train.mode === 'chord' || train.mode === 'challenge') {
-    const pool = train.mode === 'chord' ? CHALLENGE_LEVELS[0] : CHALLENGE_LEVELS[challengeLevel()];
+    train.options = shuffled(SHARP_NAMES.map(fmt));
+  } else if (m === 'chord' || m === 'challenge') {
+    const pool = m === 'chord' ? CHORD_LEVELS[0] : CHORD_LEVELS[challengeLevel()];
     train.root = randomInt(55, 64);
-    train.chordId = pool[randomInt(0, pool.length - 1)];
+    train.chordId = pick(pool);
     train.target = CHORDS[train.chordId].label;
     train.options = shuffled(pool.map((id) => CHORDS[id].label));
+  } else if (m === 'formation') {
+    const pool = FORM_LEVELS[Math.min(FORM_LEVELS.length - 1, Math.floor(train.streak / 3))];
+    const rootIdx = randomInt(0, 11);
+    train.chordId = pick(pool);
+    const type = CHORDS[train.chordId];
+    train.root = rootMidiFor(ROOTS[rootIdx][1]);
+    train.target = optLabel(type);
+    const others = shuffled(pool.filter((id) => id !== train.chordId)).slice(0, 3);
+    train.options = shuffled([train.target, ...others.map((id) => optLabel(CHORDS[id]))]);
+    train.played = true; // dá para responder lendo as notas; o som vem junto
+    el.trainPrompt.innerHTML =
+      `${spell(rootIdx, type).map(fmt).join(' · ')}<small>raiz ${fmt(ROOTS[rootIdx][0])} · fórmula ${type.formula}</small>`;
+    el.trainPrompt.hidden = false;
+  } else if (m === 'inversion') {
+    train.root = randomInt(52, 60);
+    train.chordId = pick(['major', 'minor']);
+    train.inv = randomInt(0, 2);
+    train.target = INV_LABELS[train.inv];
+    train.options = INV_LABELS.slice();
   } else {
     train.root = randomInt(55, 72);
     let next = train.interval;
-    while (next === train.interval) {
-      next = INTERVALS[randomInt(0, INTERVALS.length - 1)];
-    }
+    while (next === train.interval) next = INTERVALS[randomInt(0, INTERVALS.length - 1)];
     train.interval = next;
-    train.target = train.interval.label;
-    const others = shuffled(INTERVALS.filter((i) => i !== train.interval)).slice(0, 3);
-    train.options = shuffled([train.interval, ...others]).map((i) => i.label);
+    train.target = next.label;
+    const others = shuffled(INTERVALS.filter((i) => i !== next)).slice(0, 3);
+    train.options = shuffled([next, ...others]).map((i) => i.label);
   }
 
   renderTrainAnswers();
-  el.trainFeedback.textContent =
-    train.mode === 'note'
-      ? 'Toque em \u201cOuvir a nota\u201d e escolha qual é.'
-      : train.mode === 'chord'
-        ? 'Toque em \u201cOuvir o acorde\u201d e diga se é maior ou menor.'
-        : 'Toque em \u201cOuvir o intervalo\u201d e escolha uma das opções.';
-  if (train.mode === 'challenge') {
-    el.trainFeedback.textContent =
-      'Toque em \u201cOuvir o acorde\u201d e diga qual é. A cada 3 acertos entram acordes mais difíceis.';
-  }
+  el.trainFeedback.textContent = MODES[m].hint;
   el.trainFeedback.className = 'train-feedback';
   el.trainNext.hidden = true;
-  if (train.mode === 'challenge') el.trainNext.textContent = 'Continuar';
+  el.trainNext.textContent = MODES[m].next;
   updateTrainScore();
 }
 
@@ -963,7 +1019,7 @@ function scheduleTrainNote(freq, start, duration) {
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0.0001, start);
   gain.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
-  gain.gain.setValueAtTime(0.18, start + duration - 0.14);
+  gain.gain.setValueAtTime(0.18, start + Math.max(0.03, duration - 0.14));
   gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
   gain.connect(ctx.destination);
 
@@ -991,29 +1047,41 @@ function scheduleTrainNote(freq, start, duration) {
   };
 }
 
-function playChord(chordId, root, at) {
+function playChord(chordId, root, at, inv = 0) {
   const ctx = toneContext();
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume();
   const start = at == null ? ctx.currentTime + 0.08 : at;
   // leve dedilhado: as notas entram quase juntas, como num acorde tocado
-  CHORDS[chordId].intervals.forEach((semi, i) => {
-    scheduleTrainNote(midiToFreq(root + semi), start + i * 0.035, 1.8);
+  chordMidis(root, CHORDS[chordId], inv).forEach((midi, i) => {
+    scheduleTrainNote(midiToFreq(midi), start + i * 0.035, 1.8);
+  });
+}
+
+// Formação: toca a fundamental sozinha e depois acrescenta uma nota por vez.
+function playLayers(midis, onStep) {
+  const ctx = toneContext();
+  if (ctx.state !== 'running') ctx.resume();
+  const t0 = ctx.currentTime + 0.1;
+  midis.forEach((_, k) => {
+    const t = t0 + k * 1.15;
+    midis.slice(0, k + 1).forEach((m, i) => scheduleTrainNote(midiToFreq(m), t + i * 0.02, 1.05));
+    if (onStep) setTimeout(() => onStep(k), Math.max(0, (t - ctx.currentTime) * 1000));
   });
 }
 
 function buildChordGuide() {
   el.guideList.innerHTML = '';
-  Object.entries(CHORDS).forEach(([id, chord]) => {
+  CHORD_TYPES.forEach((chord) => {
     const li = document.createElement('li');
     li.className = 'guide-item';
 
     const text = document.createElement('div');
     text.className = 'guide-text';
     const title = document.createElement('strong');
-    title.textContent = chord.label;
+    title.textContent = chord.sym ? `${chord.label} (${chord.sym})` : chord.label;
     const notes = document.createElement('span');
     notes.className = 'guide-notes';
-    notes.textContent = chord.notes;
+    notes.textContent = `${spell(0, chord).map(fmt).join(' · ')}  |  ${chord.formula}`;
     const desc = document.createElement('p');
     desc.textContent = chord.desc;
     text.append(title, notes, desc);
@@ -1021,7 +1089,7 @@ function buildChordGuide() {
     const play = document.createElement('button');
     play.type = 'button';
     play.className = 'guide-play';
-    play.dataset.chord = id;
+    play.dataset.chord = chord.id;
     play.textContent = 'Ouvir';
     play.setAttribute('aria-label', `Ouvir um exemplo de acorde ${chord.label}`);
 
@@ -1032,40 +1100,35 @@ function buildChordGuide() {
 
 el.guideList.addEventListener('click', (e) => {
   const btn = e.target.closest('.guide-play');
-  if (!btn) return;
-  playChord(btn.dataset.chord, 60);
+  if (btn) playChord(btn.dataset.chord, 60);
 });
-
-buildChordGuide();
 
 function playTrainQuestion(together = false) {
   const ctx = toneContext();
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume();
   if (!train.played) {
     train.played = true;
-    el.trainAnswers.querySelectorAll('.train-answer').forEach((b) => {
-      b.disabled = false;
-    });
+    el.trainAnswers.querySelectorAll('.train-answer').forEach((b) => { b.disabled = false; });
   }
 
   const now = ctx.currentTime + 0.08;
-  if (train.mode === 'note') {
+  const m = train.mode;
+  if (m === 'note') {
     scheduleTrainNote(midiToFreq(train.root), now, 1.3);
-    return;
-  }
-  if (train.mode === 'chord' || train.mode === 'challenge') {
+  } else if (m === 'inversion') {
+    playChord(train.chordId, train.root, now, train.inv);
+  } else if (m !== 'interval') {
     playChord(train.chordId, train.root, now);
-    return;
-  }
-
-  const low = midiToFreq(train.root);
-  const high = midiToFreq(train.root + train.interval.semi);
-  if (together) {
-    scheduleTrainNote(low, now, 1.6);
-    scheduleTrainNote(high, now, 1.6);
   } else {
-    scheduleTrainNote(low, now, 0.7);
-    scheduleTrainNote(high, now + 0.85, 0.9);
+    const low = midiToFreq(train.root);
+    const high = midiToFreq(train.root + train.interval.semi);
+    if (together) {
+      scheduleTrainNote(low, now, 1.6);
+      scheduleTrainNote(high, now, 1.6);
+    } else {
+      scheduleTrainNote(low, now, 0.7);
+      scheduleTrainNote(high, now + 0.85, 0.9);
+    }
   }
 }
 
@@ -1088,8 +1151,9 @@ el.trainAnswers.addEventListener('click', (e) => {
   const btn = e.target.closest('.train-answer');
   if (!btn || btn.disabled || train.answered) return;
 
+  const m = train.mode;
   const right = btn.dataset.label === train.target;
-  const challenge = train.mode === 'challenge';
+  const challenge = m === 'challenge';
   const runBefore = train.streak;
   train.answered = true;
   train.total += 1;
@@ -1098,8 +1162,8 @@ el.trainAnswers.addEventListener('click', (e) => {
   if (right) {
     train.correct += 1;
     train.streak += 1;
-    if (train.streak > (records[train.mode] || 0)) {
-      records[train.mode] = train.streak;
+    if (train.streak > (records[m] || 0)) {
+      records[m] = train.streak;
       saveRecords();
       newRecord = true;
     }
@@ -1114,19 +1178,24 @@ el.trainAnswers.addEventListener('click', (e) => {
   });
   if (!right) btn.classList.add('wrong');
 
-  const targetText = train.mode === 'note' ? train.target : train.target.toLowerCase();
+  const targetText = m === 'note' || m === 'formation' ? train.target : train.target.toLowerCase();
   let text;
-  if (right) {
-    text = newRecord ? 'Acertou! Novo recorde!' : 'Acertou!';
-  } else if (challenge) {
-    text = `Fim: era ${targetText}. Você acertou ${runBefore} antes de errar.`;
-  } else {
-    text = `Quase: era ${targetText}.`;
-  }
+  if (right) text = newRecord ? 'Acertou! Novo recorde!' : 'Acertou!';
+  else if (challenge) text = `Fim: era ${targetText}. Você acertou ${runBefore} antes de errar.`;
+  else text = `Quase: era ${targetText}.`;
   el.trainFeedback.textContent = text;
   el.trainFeedback.className = `train-feedback ${right ? 'good' : 'bad'}`;
   el.trainNext.hidden = false;
-  if (challenge) el.trainNext.textContent = right ? 'Continuar' : 'Começar de novo';
+  if (challenge && !right) el.trainNext.textContent = 'Começar de novo';
+
+  // som de exemplo depois da resposta
+  if (m === 'formation') {
+    playLayers(chordMidis(train.root, CHORDS[train.chordId], 0));
+  } else if (m === 'inversion') {
+    const bass = chordMidis(train.root, CHORDS[train.chordId], train.inv)[0];
+    el.trainPrompt.innerHTML = `Baixo: ${noteName(bass)}`;
+    el.trainPrompt.hidden = false;
+  }
   updateTrainScore();
 });
 
@@ -1136,7 +1205,171 @@ el.trainNext.addEventListener('click', () => {
   playTrainQuestion(false);
 });
 
-updateTrainModeUi();
+/* ---------------- laboratório de acordes ---------------- */
+
+const lab = { rootIdx: 0, typeId: 'major', inv: 0 };
+const labRootMidi = () => rootMidiFor(ROOTS[lab.rootIdx][1]);
+
+function buildLabOptions() {
+  [el.labRoot, el.shRoot].forEach((sel) => {
+    sel.innerHTML = '';
+    ROOTS.forEach((r, i) => sel.add(new Option(fmt(r[0]), String(i))));
+    sel.value = String(lab.rootIdx);
+  });
+  [el.labType, el.shType].forEach((sel) => {
+    if (!sel.options.length) CHORD_TYPES.forEach((t) => sel.add(new Option(optLabel(t), t.id)));
+    sel.value = lab.typeId;
+  });
+}
+
+function fillInv(sel, type) {
+  sel.innerHTML = '';
+  ['Posição fundamental', '1ª inversão', '2ª inversão', '3ª inversão']
+    .slice(0, type.parts.length)
+    .forEach((t, i) => sel.add(new Option(t, String(i))));
+  sel.value = String(lab.inv);
+}
+
+function refreshLab() {
+  const type = CHORDS[lab.typeId];
+  const names = spell(lab.rootIdx, type).map(fmt);
+  lab.inv = Math.min(lab.inv, type.parts.length - 1);
+
+  el.labName.textContent = `${fmt(ROOTS[lab.rootIdx][0])}${cfg.solfege && type.sym ? ' ' : ''}${type.sym}`;
+  el.labNotes.innerHTML = '';
+  names.forEach((n, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'lab-chip';
+    b.dataset.i = String(i);
+    b.setAttribute('aria-label', `Ouvir a nota ${n}, ${DEGREE_NAMES[type.parts[i].label] || type.parts[i].label}`);
+    b.innerHTML = `${n}<small>${type.parts[i].label}</small>`;
+    el.labNotes.appendChild(b);
+  });
+  el.labFormula.textContent = `${type.label} · fórmula ${type.formula}`;
+  el.labDesc.textContent = type.desc;
+  el.labStep.textContent = 'Toque numa nota para ouvi-la, ou monte o acorde passo a passo.';
+
+  fillInv(el.labInv, type);
+  fillInv(el.shInv, type);
+  refreshShapes();
+}
+
+function playLab(arpeggio) {
+  const ctx = toneContext();
+  if (ctx.state !== 'running') ctx.resume();
+  const t0 = ctx.currentTime + 0.08;
+  chordMidis(labRootMidi(), CHORDS[lab.typeId], lab.inv).forEach((m, i) => {
+    scheduleTrainNote(midiToFreq(m), t0 + i * (arpeggio ? 0.32 : 0.035), arpeggio ? 1.6 : 2);
+  });
+}
+
+el.labRoot.addEventListener('change', () => { lab.rootIdx = Number(el.labRoot.value); refreshLab(); });
+el.labType.addEventListener('change', () => { lab.typeId = el.labType.value; refreshLab(); });
+el.labInv.addEventListener('change', () => { lab.inv = Number(el.labInv.value); refreshShapes(); });
+el.labPlay.addEventListener('click', () => playLab(false));
+el.labArp.addEventListener('click', () => playLab(true));
+
+el.labNotes.addEventListener('click', (e) => {
+  const chip = e.target.closest('.lab-chip');
+  if (!chip) return;
+  const ctx = toneContext();
+  if (ctx.state !== 'running') ctx.resume();
+  const semi = CHORDS[lab.typeId].parts[Number(chip.dataset.i)].semi;
+  scheduleTrainNote(midiToFreq(labRootMidi() + semi), ctx.currentTime + 0.05, 1.4);
+});
+
+el.labBuild.addEventListener('click', () => {
+  const type = CHORDS[lab.typeId];
+  const names = spell(lab.rootIdx, type).map(fmt);
+  const chips = Array.from(el.labNotes.children);
+  playLayers(chordMidis(labRootMidi(), type, 0), (k) => {
+    chips.forEach((c, i) => c.classList.toggle('on', i <= k));
+    const what = DEGREE_NAMES[type.parts[k].label] || type.parts[k].label;
+    el.labStep.textContent = k === 0
+      ? `1. ${names[0]}: a fundamental dá o nome ao acorde.`
+      : `${k + 1}. + ${names[k]}: ${what}.`;
+  });
+});
+
+/* ---------------- formas: violão e teclado ---------------- */
+
+const sh = { key: '', list: [], idx: 0 };
+
+function refreshShapes() {
+  const type = CHORDS[lab.typeId];
+  const rootPc = ROOTS[lab.rootIdx][1];
+  const names = spell(lab.rootIdx, type).map(fmt);
+  el.shRoot.value = String(lab.rootIdx);
+  el.shType.value = lab.typeId;
+  el.shInv.value = String(lab.inv);
+  el.shName.textContent = el.labName.textContent;
+  el.shFormula.textContent = `${type.label} · ${names.join(' · ')} · fórmula ${type.formula}`;
+
+  const key = `${lab.rootIdx}|${lab.typeId}|${lab.inv}`;
+  if (key !== sh.key) {
+    sh.key = key;
+    sh.list = findShapes(rootPc, type, lab.inv);
+    sh.idx = 0;
+  }
+  const n = sh.list.length;
+  el.shPrev.disabled = n < 2;
+  el.shNext.disabled = n < 2;
+  el.shPlayGuitar.disabled = n === 0;
+  if (n === 0) {
+    el.shGuitar.innerHTML = '';
+    el.shInfo.textContent = 'Não há uma forma prática no violão para esta combinação. Tente outra posição.';
+  } else {
+    const s = sh.list[sh.idx];
+    el.shGuitar.innerHTML = guitarSvg(s, type, names);
+    const strings = s.frets.map((f, i) => `${6 - i}ª ${f < 0 ? 'X' : f}`).join(' · ');
+    el.shInfo.textContent =
+      `Forma ${sh.idx + 1} de ${n} · ${s.baseFret > 1 ? `a partir da casa ${s.baseFret}` : 'posição aberta'}` +
+      `${s.barre ? ' · com pestana' : ''}. Casas por corda: ${strings}`;
+  }
+  el.shPiano.innerHTML = pianoSvg(chordMidis(labRootMidi(), type, lab.inv), type, rootPc, names);
+}
+
+el.shRoot.addEventListener('change', () => { lab.rootIdx = Number(el.shRoot.value); refreshLab(); });
+el.shType.addEventListener('change', () => { lab.typeId = el.shType.value; refreshLab(); });
+el.shInv.addEventListener('change', () => { lab.inv = Number(el.shInv.value); refreshLab(); });
+el.shPrev.addEventListener('click', () => { sh.idx = (sh.idx - 1 + sh.list.length) % sh.list.length; refreshShapes(); });
+el.shNext.addEventListener('click', () => { sh.idx = (sh.idx + 1) % sh.list.length; refreshShapes(); });
+
+el.shPlayGuitar.addEventListener('click', () => {
+  const s = sh.list[sh.idx];
+  if (!s) return;
+  const ctx = toneContext();
+  if (ctx.state !== 'running') ctx.resume();
+  const t0 = ctx.currentTime + 0.08;
+  let k = 0;
+  s.frets.forEach((f, i) => {
+    if (f < 0) return;
+    scheduleTrainNote(midiToFreq(GUITAR[i] + f), t0 + k * 0.05, 2.2);
+    k += 1;
+  });
+});
+el.shPlayPiano.addEventListener('click', () => playLab(false));
+el.shArp.addEventListener('click', () => playLab(true));
+el.shPiano.addEventListener('click', (e) => {
+  const key = e.target.closest('.pk');
+  if (!key) return;
+  const ctx = toneContext();
+  if (ctx.state !== 'running') ctx.resume();
+  scheduleTrainNote(midiToFreq(Number(key.dataset.midi)), ctx.currentTime + 0.05, 1.4);
+});
+
+function refreshNotation() {
+  buildTuningSelect();
+  applyTuning();
+  buildChordGuide();
+  buildLabOptions();
+  refreshLab();
+  updateTrainModeUi();
+  if (train.options.length) newTrainQuestion();
+}
+
+buildChordGuide();
 
 /* ---------------- abas ---------------- */
 
@@ -1144,6 +1377,8 @@ function setView(view) {
   el.tunerView.hidden = view !== 'tuner';
   el.metroView.hidden = view !== 'metro';
   el.trainView.hidden = view !== 'train';
+  el.chordsView.hidden = view !== 'chords';
+  el.shapesView.hidden = view !== 'shapes';
   el.segButtons.forEach((b) => {
     const on = b.dataset.view === view;
     b.classList.toggle('active', on);
@@ -1156,15 +1391,94 @@ function setView(view) {
     stopTone();
   }
   if (view === 'train' && train.options.length === 0) newTrainQuestion();
+  if (view === 'chords') refreshLab();
+  if (view === 'shapes') refreshShapes();
 }
 
 el.segButtons.forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
 
 /* ---------------- PWA ---------------- */
 
+function showToast(msg, action, label) {
+  el.toastMsg.textContent = msg;
+  el.toastBtn.hidden = !action;
+  if (action) {
+    el.toastBtn.textContent = label;
+    el.toastBtn.onclick = action;
+  } else {
+    setTimeout(() => { el.toast.hidden = true; }, 4000);
+  }
+  el.toast.hidden = false;
+}
+
+// Atualização automática: o app procura versão nova ao abrir, ao voltar para o app, ao ficar
+// online e a cada hora. A versão nova é aplicada sozinha quando ninguém está usando o app
+// (logo ao abrir ou quando ele vai para segundo plano); no meio do uso, aparece o aviso.
+let swReg = null;
+let waitingWorker = null;
+let userAsked = false;
+let reloadPending = false;
+let reloading = false;
+let touched = false;
+window.addEventListener('pointerdown', () => { touched = true; }, { once: true });
+const appIdle = () => !state.listening && !metro.playing && !state.tone;
+
+function applyUpdate(auto = false) {
+  userAsked = true;
+  if (waitingWorker) waitingWorker.postMessage('SKIP_WAITING');
+  if (auto) el.toast.hidden = true;
+}
+
+function offerUpdate(worker) {
+  waitingWorker = worker;
+  if (document.hidden || (performance.now() < 8000 && !touched && appIdle())) {
+    applyUpdate(true);
+    return;
+  }
+  showToast('Nova versão disponível.', () => applyUpdate(), 'Atualizar');
+}
+
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+  window.addEventListener('load', async () => {
+    try {
+      const hadController = !!navigator.serviceWorker.controller;
+      swReg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      if (swReg.waiting && hadController) offerUpdate(swReg.waiting);
+      swReg.addEventListener('updatefound', () => {
+        const w = swReg.installing;
+        if (!w) return;
+        w.addEventListener('statechange', () => {
+          if (w.state !== 'installed') return;
+          if (hadController) offerUpdate(w);
+          else showToast('Pronto para uso offline.');
+        });
+      });
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || reloading) return;
+        if (document.hidden || userAsked) {
+          reloading = true;
+          location.reload();
+        } else {
+          reloadPending = true;
+        }
+      });
+
+      const check = () => { if (navigator.onLine) swReg.update().catch(() => {}); };
+      setInterval(check, 60 * 60 * 1000);
+      window.addEventListener('online', check);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (waitingWorker) applyUpdate(true);
+        } else if (reloadPending && !reloading) {
+          reloading = true;
+          location.reload();
+        } else {
+          check();
+        }
+      });
+      // pede ao navegador para não apagar os dados do app (útil no Safari)
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
+    } catch (e) { /* sem service worker: o app segue online */ }
   });
 }
 
@@ -1186,15 +1500,37 @@ el.installBtn.addEventListener('click', async () => {
 const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
 const standalone =
   window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
-if (isIos && !standalone) el.iosTip.hidden = false;
+if (isIos && !standalone && !cfg.iosTipDismissed) el.iosTip.hidden = false;
+el.iosTipClose.addEventListener('click', () => {
+  el.iosTip.hidden = true;
+  cfg.iosTipDismissed = true;
+  saveCfg();
+});
 
 /* ---------------- init ---------------- */
+
+el.notationSelect.value = cfg.solfege ? 'solfege' : 'abc';
+el.notationSelect.addEventListener('change', () => {
+  cfg.solfege = el.notationSelect.value === 'solfege';
+  saveCfg();
+  refreshNotation();
+});
+A4_LIST.forEach((v) => el.a4Select.add(new Option(`${v} Hz`, String(v))));
+el.a4Select.value = String(A4);
+el.a4Select.addEventListener('change', () => {
+  cfg.a4 = Number(el.a4Select.value);
+  saveCfg();
+  setReference(cfg.a4);
+  stopTone();
+  applyTuning();
+});
 
 applyTuning();
 buildTuningSelect();
 buildTicks();
 buildMetroOptions();
-setBpm(90);
-setMeter('4/4');
-setSubdiv(1);
+buildLabOptions();
+setBpm(cfg.bpm || 90);
+setMeter(METERS.includes(cfg.meter) ? cfg.meter : '4/4');
+setSubdiv([1, 2, 3, 4].includes(cfg.subdiv) ? cfg.subdiv : 1);
 resetDisplay('Toque em ativar e toque uma corda');

@@ -29,6 +29,8 @@
       <button class="seg-btn active" data-view="tuner" role="tab" aria-selected="true">Afinador</button>
       <button class="seg-btn" data-view="metro" role="tab" aria-selected="false">Metrônomo</button>
       <button class="seg-btn" data-view="train" role="tab" aria-selected="false">Treino</button>
+      <button class="seg-btn" data-view="chords" role="tab" aria-selected="false">Acordes</button>
+      <button class="seg-btn" data-view="shapes" role="tab" aria-selected="false">Formas</button>
     </div>
 
     <div id="tuner-view" class="view">
@@ -45,7 +47,7 @@
         <button class="tom-step" id="transpose-up" aria-label="Meio tom acima">+</button>
       </div>
 
-      <section class="stage" id="stage" aria-live="polite">
+      <section class="stage" id="stage">
         <svg class="dial" viewBox="0 0 240 150" aria-hidden="true">
           <path class="dial-arc" d="M28 126 A92 92 0 0 1 212 126" />
           <path class="arc-fill" id="arc-fill" d="M28 126 A92 92 0 0 1 212 126" />
@@ -59,7 +61,7 @@
           <div class="octave" id="octave"></div>
         </div>
 
-        <p class="status" id="status">Toque em ativar e toque uma corda</p>
+        <p class="status" id="status" aria-live="polite">Toque em ativar e toque uma corda</p>
         <p class="cents" id="cents"></p>
       </section>
 
@@ -69,6 +71,19 @@
         <button class="secondary-btn" id="tone-btn">Ouvir nota</button>
         <button class="primary-btn" id="start-btn">Ativar microfone</button>
       </div>
+
+      <details class="settings">
+        <summary>Ajustes</summary>
+        <label class="mini-pick"><span>Notas</span>
+          <select id="notation-select" aria-label="Nome das notas">
+            <option value="abc">C D E (cifra)</option>
+            <option value="solfege">Dó Ré Mi</option>
+          </select>
+        </label>
+        <label class="mini-pick"><span>Lá de referência (A4)</span>
+          <select id="a4-select" aria-label="Frequência do Lá central"></select>
+        </label>
+      </details>
 
       <p class="hint" id="hint">
         Toque numa corda para ouvir a nota dela. O tom muda todas as cordas de uma vez; toque no
@@ -91,8 +106,8 @@
           <input
             type="range"
             id="bpm-range"
-            min="40"
-            max="220"
+            min="20"
+            max="300"
             step="1"
             value="90"
             aria-label="Batidas por minuto"
@@ -101,7 +116,7 @@
         </div>
 
         <div class="bpm-scale" aria-hidden="true">
-          <span>40</span><span>90</span><span>140</span><span>220</span>
+          <span>20</span><span>90</span><span>180</span><span>300</span>
         </div>
 
         <div class="metro-selects">
@@ -146,6 +161,8 @@
           <button class="train-mode" data-mode="note" aria-pressed="false">Nota</button>
           <button class="train-mode" data-mode="chord" aria-pressed="false">Acorde</button>
           <button class="train-mode" data-mode="challenge" aria-pressed="false">Desafio</button>
+          <button class="train-mode" data-mode="formation" aria-pressed="false">Formação</button>
+          <button class="train-mode" data-mode="inversion" aria-pressed="false">Posição</button>
         </div>
 
         <div class="train-actions">
@@ -153,7 +170,9 @@
           <button class="ghost-btn" id="train-both">Ouvir as duas juntas</button>
         </div>
 
-        <div class="train-answers" id="train-answers" role="group" aria-label="Escolha o intervalo"></div>
+        <p class="train-prompt" id="train-prompt" hidden></p>
+
+        <div class="train-answers" id="train-answers" role="group" aria-label="Escolha a resposta"></div>
 
         <p class="train-feedback" id="train-feedback" aria-live="polite">
           Toque em “Ouvir o intervalo” e escolha uma das opções.
@@ -176,11 +195,73 @@
       </p>
     </div>
 
-    <div class="ios-tip" id="ios-tip" hidden>
-      Para instalar no iPhone: toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.
+    <div id="chords-view" class="view" hidden>
+      <section class="train">
+        <div class="metro-selects">
+          <label class="mini-pick"><span>Nota raiz</span><select id="lab-root" aria-label="Nota raiz"></select></label>
+          <label class="mini-pick"><span>Tipo de acorde</span><select id="lab-type" aria-label="Tipo de acorde"></select></label>
+        </div>
+        <label class="mini-pick"><span>Posição</span><select id="lab-inv" aria-label="Posição do acorde"></select></label>
+
+        <div class="lab-name" id="lab-name">C</div>
+        <div class="lab-notes" id="lab-notes" role="group" aria-label="Notas do acorde"></div>
+        <p class="lab-formula" id="lab-formula"></p>
+        <p class="hint" id="lab-desc"></p>
+        <p class="train-feedback" id="lab-step" aria-live="polite"></p>
+
+        <div class="train-actions">
+          <button class="secondary-btn" id="lab-play">Ouvir o acorde</button>
+          <button class="ghost-btn" id="lab-arp">Ouvir em arpejo</button>
+        </div>
+        <button class="primary-btn" id="lab-build">Ouvir a formação, nota por nota</button>
+      </section>
     </div>
 
-    <footer class="credit">Idealizador por: PV produções.</footer>
+    <div id="shapes-view" class="view" hidden>
+      <section class="train">
+        <div class="metro-selects">
+          <label class="mini-pick"><span>Nota raiz</span><select id="sh-root" aria-label="Nota raiz"></select></label>
+          <label class="mini-pick"><span>Tipo de acorde</span><select id="sh-type" aria-label="Tipo de acorde"></select></label>
+        </div>
+        <label class="mini-pick"><span>Posição</span><select id="sh-inv" aria-label="Posição do acorde"></select></label>
+
+        <div class="lab-name" id="sh-name">C</div>
+        <p class="lab-formula" id="sh-formula"></p>
+
+        <h3 class="sh-title">Violão</h3>
+        <div class="sh-figure" id="sh-guitar"></div>
+        <p class="train-feedback" id="sh-info" aria-live="polite"></p>
+        <div class="train-actions">
+          <button class="ghost-btn" id="sh-prev">‹ Forma anterior</button>
+          <button class="ghost-btn" id="sh-next">Próxima forma ›</button>
+        </div>
+        <button class="secondary-btn" id="sh-play-guitar">Ouvir no violão</button>
+
+        <h3 class="sh-title">Teclado</h3>
+        <div class="sh-figure" id="sh-piano"></div>
+        <div class="train-actions">
+          <button class="secondary-btn" id="sh-play-piano">Ouvir o acorde</button>
+          <button class="ghost-btn" id="sh-arp">Ouvir em arpejo</button>
+        </div>
+
+        <p class="hint">
+          Os números mostram a função de cada nota no acorde (1 = fundamental) e o círculo laranja
+          marca a fundamental. O violão usa a afinação padrão (E A D G B E); “X” é corda que não
+          toca e “O” é corda solta. Toque numa tecla para ouvir a nota.
+        </p>
+      </section>
+    </div>
+
+    <div class="toast" id="toast" role="status" hidden>
+      <span id="toast-msg"></span>
+      <button class="ghost-btn" id="toast-btn" hidden></button>
+    </div>
+
+    <div class="ios-tip" id="ios-tip" hidden>
+      Para instalar no iPhone: toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>. <button class="ghost-btn" id="ios-tip-close">Entendi</button>
+    </div>
+
+    <footer class="credit">Idealizado por: PV produções.</footer>
   </main>
 
   <script type="module" src="app.js"></script>

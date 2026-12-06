@@ -884,3 +884,54 @@ h1 {
   letter-spacing: 0.04em;
   color: #5d6b7c;
 }
+
+/* ---- v31: acordes, ajustes, avisos e acessibilidade ---- */
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.train-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.train-prompt { margin: 12px 0 4px; text-align: center; font-size: 22px; font-weight: 700; letter-spacing: 0.02em; }
+.train-prompt[hidden] { display: none; }
+.train-prompt small { display: block; margin-top: 4px; font-size: 13px; font-weight: 500; color: var(--ink-soft); }
+.settings { margin: 14px 0 0; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+.settings summary { cursor: pointer; color: var(--ink-soft); font-size: 14px; }
+.settings .mini-pick { display: block; margin-top: 10px; }
+.lab-name { font-size: 44px; font-weight: 700; text-align: center; margin: 14px 0 4px; }
+.lab-notes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 8px 0; }
+.lab-chip { min-width: 56px; min-height: 48px; padding: 6px 10px; border-radius: 14px; border: 1px solid var(--line);
+  background: transparent; color: var(--ink); font: inherit; font-weight: 600; display: grid; place-items: center; line-height: 1.1; }
+.lab-chip small { font-size: 11px; font-weight: 500; color: var(--ink-soft); }
+.lab-chip.on { border-color: var(--accent); background: rgba(94, 224, 176, 0.14); color: var(--accent); }
+.lab-formula { text-align: center; color: var(--ink-soft); font-size: 14px; margin: 4px 0; }
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; gap: 12px;
+  align-items: center; justify-content: space-between; padding: 12px 16px; border-radius: 14px; background: #17212d;
+  border: 1px solid var(--line); color: var(--ink); z-index: 20; }
+.toast[hidden] { display: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---- v32: aba Formas (violão e teclado) ---- */
+.seg-btn { font-size: 13px; padding-inline: 4px; }
+.sh-title { margin: 18px 0 6px; font-size: 15px; color: var(--ink-soft); font-weight: 600; }
+.sh-figure { display: flex; justify-content: center; }
+.sh-figure svg { width: 100%; max-width: 340px; height: auto; }
+.fb-str, .fb-fret { stroke: var(--ink-soft); stroke-width: 1.2; }
+.fb-nut { stroke: var(--ink); stroke-width: 4; }
+.fb-dot { fill: var(--accent); }
+.fb-dot.root { fill: var(--warm); }
+.fb-barre { fill: var(--accent); opacity: 0.85; }
+.fb-deg { fill: var(--bg); font-size: 11px; font-weight: 700; text-anchor: middle; }
+.fb-open { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.fb-mute { stroke: var(--ink-soft); stroke-width: 1.5; fill: none; }
+.fb-lbl { fill: var(--ink-soft); font-size: 11px; }
+.fb-lbl.fb-c { text-anchor: middle; font-size: 10px; }
+.fb-name { fill: var(--ink); font-size: 11px; font-weight: 600; text-anchor: middle; }
+.pk { cursor: pointer; }
+.pk-w { fill: #eef4f8; stroke: #0b0f14; stroke-width: 1; }
+.pk-b { fill: #0b0f14; stroke: #3a4656; stroke-width: 1; }
+.pk-w.on { fill: var(--accent); }
+.pk-w.root { fill: var(--warm); }
+.pk-b.on { fill: #2b9c78; }
+.pk-b.root { fill: #c98b2c; }
+.pk-t { font-size: 10px; font-weight: 700; text-anchor: middle; pointer-events: none; fill: #0b0f14; }
+.pk-t.d { font-size: 8px; font-weight: 500; }
+.pk-t.o { fill: #6b7a8a; }
+.pk-t.pk-b-t { fill: #fff; }

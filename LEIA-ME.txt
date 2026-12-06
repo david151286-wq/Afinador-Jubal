@@ -28,26 +28,54 @@ Afinações
 - O ajuste de tom muda toda a afinação de meio em meio tom
   (de 6 semitons abaixo até 6 acima), em qualquer instrumento
 
-Treino de ouvido
-- Terceira aba do app, com dois modos:
-  1) Intervalo: toca duas notas (em sequência ou juntas) e você escolhe
-     qual é o intervalo, entre 2ª menor e 8ª justa
-  2) Nota: toca uma nota só e você escolhe o nome dela (C, C#, D...)
-  3) Acorde: toca um acorde (tríade) e você diz se é maior ou menor
-  4) Desafio: acordes em dificuldade crescente. A cada 3 acertos entram
-     mais tipos (sétima maior, sétima, menor com sétima, diminuto,
-     aumentado, sus4) e um erro encerra a rodada
-- Guia "O que é cada acorde?" na aba Treino: explica maior, menor,
-  sétima maior, sétima, menor com sétima, diminuto, aumentado e sus4,
-  com as notas de exemplo e um botão "Ouvir" para cada um
-- Mostra acertos, total de perguntas, a sequência atual e o recorde
-- Os recordes ficam salvos no aparelho, por modo de treino
+Treino de ouvido (aba Treino), seis modos
+  1) Intervalo: duas notas (em sequência ou juntas); escolha o intervalo
+  2) Nota: uma nota só; escolha o nome dela
+  3) Acorde: tríade maior ou menor
+  4) Desafio: a cada 3 acertos entram mais acordes (até 19 tipos); um erro encerra
+  5) Formação: o app mostra as notas e a fórmula (ex.: 1 b3 5 b7); você diz
+     que acorde é. Depois da resposta ele toca a montagem nota por nota
+  6) Posição: fundamental, 1ª ou 2ª inversão (ouça a nota mais grave)
+- Os recordes ficam salvos no aparelho, por modo
+
+Acordes (aba Acordes)
+- Escolha a raiz, o tipo (19 tipos: maior, menor, sus2, sus4, 6, m6, 7, maj7,
+  m7, m7b5, dim, dim7, aug, add9, 9, maj9, m9, 7sus4, 7b9) e a posição
+- Mostra as notas com a grafia correta, a fórmula e uma explicação
+- "Ouvir a formação" toca a fundamental e acrescenta uma nota por vez;
+  também há acorde, arpejo e nota individual (toque no botão da nota)
+
+Formas (aba Formas): violão e teclado
+- Escolha raiz, tipo e posição (as mesmas da aba Acordes) e veja o acorde
+  desenhado no braço do violão e no teclado, com a função de cada nota
+- O violão mostra até 6 formas por acorde (abertas, com pestana e em outras
+  casas); use "Forma anterior/Próxima forma" e "Ouvir no violão"
+- As formas são calculadas pelo app na afinação padrão (E A D G B E)
+- No teclado, toque numa tecla para ouvir a nota
+
+Ajustes (aba Afinador)
+- Notação C D E ou Dó Ré Mi, e Lá de referência de 432 a 444 Hz
+- Instrumento, tom, BPM, compasso e subdivisão são lembrados no aparelho
+
+Offline e atualização
+- Ao abrir pela primeira vez, o app avisa "Pronto para uso offline"
+- Atualização automática: o app procura versão nova ao abrir, ao voltar para
+  ele, ao ficar online e a cada hora. A versão nova é aplicada sozinha quando
+  o app está parado (logo ao abrir ou ao ir para segundo plano); se a pessoa
+  estiver usando, aparece o aviso "Atualizar". No iPhone a checagem acontece
+  quando o app é aberto ou volta para a tela (não há checagem em segundo plano)
+- Para publicar uma versão nova, rode antes:  node atualizar-versao.mjs
+  Ele calcula a versão do cache a partir do conteúdo dos arquivos e grava no
+  sw.js. Sem isso, os aparelhos não percebem que houve mudança
 
 Estrutura
 - index.html    tela do app
 - styles.css    visual
-- app.js        lógica (afinador, notas de referência, metrônomo, tap tempo)
+- app.js        lógica (afinador, metrônomo, treino, laboratório de acordes)
+- chords.js     teoria de acordes (fórmulas, grafia das notas, inversões)
+- shapes.js     formas de acorde no violão e desenhos de violão e teclado
 - pitch.js      detecção de afinação
-- sw.js         cache offline
+- sw.js         cache offline e atualização
+- atualizar-versao.mjs  gera a versão do cache (rodar antes de publicar)
 - manifest.json dados de instalação
 - icons/        ícones do app

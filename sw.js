@@ -1,9 +1,12 @@
-const CACHE = 'jubal-v30';
+const CACHE = 'jubal-9a80d493';
 const ASSETS = [
   './',
+  './index.html',
   './styles.css',
   './app.js',
   './pitch.js',
+  './chords.js',
+  './shapes.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -11,12 +14,12 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(ASSETS))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
+});
+
+// o app pede a troca de versão (botão "Atualizar"), sem interromper quem está usando
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -43,7 +46,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match('./'));
+        .catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()));
     })
   );
 });

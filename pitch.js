@@ -1,7 +1,19 @@
 // Detecção de frequência fundamental (autocorrelação normalizada).
-// Alcança do baixo (B0 ~30,9 Hz) até o agudo do violino (E5 ~659 Hz).
+// Alcança do baixo de 5 cordas (B0 ~30,9 Hz) até o agudo do violino (E5 ~659 Hz).
 
-export function detectPitch(buf, sampleRate, minFreq = 30) {
+let REF = 440; // frequência do Lá central (A4), ajustável
+export function setReference(hz) { REF = hz; }
+
+// buffers reaproveitados entre chamadas (evita coleta de lixo a cada quadro)
+let bufX = null;
+let bufCum = null;
+let bufCorr = null;
+function ensure(N, L) {
+  if (!bufX || bufX.length !== N) { bufX = new Float32Array(N); bufCum = new Float64Array(N + 1); }
+  if (!bufCorr || bufCorr.length < L) bufCorr = new Float64Array(L);
+}
+
+export function detectPitch(buf, sampleRate, minFreq = 30, maxFreq = 1300) {
   const N = buf.length;
 
   let rms = 0;
@@ -9,37 +21,34 @@ export function detectPitch(buf, sampleRate, minFreq = 30) {
   rms = Math.sqrt(rms / N);
   if (rms < 0.006) return { freq: 0, rms, clarity: 0 };
 
-  // remove componente contínua
+  const minLag = Math.max(2, Math.floor(sampleRate / maxFreq));
+  const maxLag = Math.min(Math.floor(N * 0.45), Math.floor(sampleRate / minFreq));
+  if (maxLag <= minLag + 2) return { freq: 0, rms, clarity: 0 };
+  ensure(N, maxLag + 2);
+  const x = bufX;
+  const cum = bufCum;
+  const corr = bufCorr;
+
   let mean = 0;
   for (let i = 0; i < N; i++) mean += buf[i];
   mean /= N;
-  const x = new Float32Array(N);
   for (let i = 0; i < N; i++) x[i] = buf[i] - mean;
 
-  // energia acumulada (para normalizar em O(1))
-  const cum = new Float64Array(N + 1);
+  cum[0] = 0;
   for (let i = 0; i < N; i++) cum[i + 1] = cum[i] + x[i] * x[i];
 
-  const minLag = Math.max(2, Math.floor(sampleRate / 1300)); // no máximo ~1300 Hz
-  const maxLag = Math.min(Math.floor(N * 0.45), Math.floor(sampleRate / minFreq));
-  if (maxLag <= minLag + 2) return { freq: 0, rms, clarity: 0 };
-
-  const corr = new Float64Array(maxLag + 2);
   for (let lag = minLag; lag <= maxLag; lag++) {
     const n = N - lag;
     let s = 0;
     for (let i = 0; i < n; i++) s += x[i] * x[i + lag];
-    const e1 = cum[n];
-    const e2 = cum[N] - cum[lag];
-    corr[lag] = s / Math.sqrt(e1 * e2 + 1e-12);
+    corr[lag] = s / Math.sqrt(cum[n] * (cum[N] - cum[lag]) + 1e-12);
   }
 
   let maxR = -1;
   for (let lag = minLag; lag <= maxLag; lag++) if (corr[lag] > maxR) maxR = corr[lag];
   if (maxR < 0.55) return { freq: 0, rms, clarity: Math.max(0, maxR) };
 
-  // escolhe o menor período (maior frequência) que já é quase tão bom quanto o pico
-  // -> evita erro de oitava abaixo
+  // menor período que já é quase tão bom quanto o pico: evita erro de oitava abaixo
   const threshold = maxR * 0.93;
   let chosen = -1;
   for (let lag = minLag + 1; lag < maxLag; lag++) {
@@ -51,7 +60,6 @@ export function detectPitch(buf, sampleRate, minFreq = 30) {
   }
   if (chosen < 0) return { freq: 0, rms, clarity: Math.max(0, maxR) };
 
-  // interpolação parabólica para precisão sub-amostra
   const y0 = corr[chosen - 1];
   const y1 = corr[chosen];
   const y2 = corr[chosen + 1];
@@ -59,35 +67,17 @@ export function detectPitch(buf, sampleRate, minFreq = 30) {
   const delta = denom !== 0 ? (0.5 * (y0 - y2)) / denom : 0;
   const period = chosen + Math.max(-0.5, Math.min(0.5, delta));
 
-  return {
-    freq: sampleRate / period,
-    rms,
-    clarity: Math.max(0, Math.min(1, maxR)),
-  };
+  return { freq: sampleRate / period, rms, clarity: Math.max(0, Math.min(1, maxR)) };
 }
-
-const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 export function freqToNote(freq) {
-  const midi = 69 + 12 * Math.log2(freq / 440);
+  const midi = 69 + 12 * Math.log2(freq / REF);
   const nearest = Math.round(midi);
-  return {
-    midi: nearest,
-    name: NOTE_NAMES[((nearest % 12) + 12) % 12],
-    octave: Math.floor(nearest / 12) - 1,
-    cents: (midi - nearest) * 100,
-  };
-}
-
-export function noteNameFromMidi(midi) {
-  return {
-    name: NOTE_NAMES[((midi % 12) + 12) % 12],
-    octave: Math.floor(midi / 12) - 1,
-  };
+  return { midi: nearest, octave: Math.floor(nearest / 12) - 1, cents: (midi - nearest) * 100 };
 }
 
 export function midiToFreq(midi) {
-  return 440 * Math.pow(2, (midi - 69) / 12);
+  return REF * Math.pow(2, (midi - 69) / 12);
 }
 
 export function centsBetween(freq, targetFreq) {
