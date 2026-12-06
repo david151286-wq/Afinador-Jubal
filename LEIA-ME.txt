@@ -1,0 +1,53 @@
+JUBAL - Afinador, Metrônomo e Treino de Ouvido
+==============================================
+
+Arquivos do app (HTML, CSS, JavaScript, ícones e service worker).
+
+Como usar
+1) Para instalar no celular, abra o app publicado:
+   https://afinador-de-violao-awrvo5.freebuff.page
+   No Android, toque em "Instalar". No iPhone, toque em Compartilhar
+   e depois em "Adicionar à Tela de Início".
+2) Depois de instalado, o app funciona sem internet.
+
+Esta pasta também pode ser publicada em qualquer servidor de arquivos
+estáticos (GitHub Pages, Netlify, um servidor próprio). O app precisa
+ser servido por http:// ou https:// (abrir o index.html direto do
+computador desativa o microfone e o modo offline).
+
+Afinações
+- Violão: padrão, Drop D, Open G, Open D, Open E, Open C e DADGAD
+- Violão de 7 cordas: afinação padrão (com B grave) e Drop A
+- Viola caipira: cebolão em Ré e cebolão em Mi (5 pares)
+- Guitarra: padrão, meio tom abaixo e Drop C
+- Bandolim de 8 cordas (G D A E), bandolim de 10 cordas (com o Dó grave)
+  e banjo de 5 cordas (Sol aberto, com a 5ª corda solta)
+- Cavaquinho: em Ré (padrão, Ré Sol Si Ré), em Mi (Ré Sol Si Mi),
+  em Sol (Sol Sol Si Ré) e em Lá (Lá Lá Dó# Mi)
+- Baixo 4 e 5 cordas, ukulele, violino e violoncelo
+- O ajuste de tom muda toda a afinação de meio em meio tom
+  (de 6 semitons abaixo até 6 acima), em qualquer instrumento
+
+Treino de ouvido
+- Terceira aba do app, com dois modos:
+  1) Intervalo: toca duas notas (em sequência ou juntas) e você escolhe
+     qual é o intervalo, entre 2ª menor e 8ª justa
+  2) Nota: toca uma nota só e você escolhe o nome dela (C, C#, D...)
+  3) Acorde: toca um acorde (tríade) e você diz se é maior ou menor
+  4) Desafio: acordes em dificuldade crescente. A cada 3 acertos entram
+     mais tipos (sétima maior, sétima, menor com sétima, diminuto,
+     aumentado, sus4) e um erro encerra a rodada
+- Guia "O que é cada acorde?" na aba Treino: explica maior, menor,
+  sétima maior, sétima, menor com sétima, diminuto, aumentado e sus4,
+  com as notas de exemplo e um botão "Ouvir" para cada um
+- Mostra acertos, total de perguntas, a sequência atual e o recorde
+- Os recordes ficam salvos no aparelho, por modo de treino
+
+Estrutura
+- index.html    tela do app
+- styles.css    visual
+- app.js        lógica (afinador, notas de referência, metrônomo, tap tempo)
+- pitch.js      detecção de afinação
+- sw.js         cache offline
+- manifest.json dados de instalação
+- icons/        ícones do app

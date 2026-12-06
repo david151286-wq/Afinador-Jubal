@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Jubal — Afinador, Metrônomo e Treino de Ouvido</title>
+<meta name="description" content="Afinador por microfone e metrônomo no mesmo app, para violão, baixo, ukulele e mais. Funciona offline no celular." />
+<meta name="theme-color" content="#0b0f14" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Jubal" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="app">
+    <header class="top">
+      <div>
+        <h1>Jubal</h1>
+        <p class="sub" id="mode-label">E A D G B E</p>
+      </div>
+      <button class="ghost-btn" id="install-btn" hidden>Instalar</button>
+    </header>
+
+    <div class="segmented" role="tablist" aria-label="Seção do app">
+      <button class="seg-btn active" data-view="tuner" role="tab" aria-selected="true">Afinador</button>
+      <button class="seg-btn" data-view="metro" role="tab" aria-selected="false">Metrônomo</button>
+      <button class="seg-btn" data-view="train" role="tab" aria-selected="false">Treino</button>
+    </div>
+
+    <div id="tuner-view" class="view">
+      <label class="tuning-pick">
+        <span class="tuning-label">Instrumento</span>
+        <select id="tuning-select" aria-label="Instrumento e afinação"></select>
+        <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5" /></svg>
+      </label>
+
+      <div class="transpose-pick" role="group" aria-label="Ajuste de tom">
+        <span class="tuning-label">Tom</span>
+        <button class="tom-step" id="transpose-down" aria-label="Meio tom abaixo">−</button>
+        <button class="tom-value" id="transpose-value">Tom padrão</button>
+        <button class="tom-step" id="transpose-up" aria-label="Meio tom acima">+</button>
+      </div>
+
+      <section class="stage" id="stage" aria-live="polite">
+        <svg class="dial" viewBox="0 0 240 150" aria-hidden="true">
+          <path class="dial-arc" d="M28 126 A92 92 0 0 1 212 126" />
+          <path class="arc-fill" id="arc-fill" d="M28 126 A92 92 0 0 1 212 126" />
+          <g id="ticks"></g>
+          <line class="needle" id="needle" x1="120" y1="126" x2="120" y2="46" />
+          <circle class="pivot" cx="120" cy="126" r="7" />
+        </svg>
+
+        <div class="readout">
+          <div class="note" id="note">—</div>
+          <div class="octave" id="octave"></div>
+        </div>
+
+        <p class="status" id="status">Toque em ativar e toque uma corda</p>
+        <p class="cents" id="cents"></p>
+      </section>
+
+      <section class="strings" id="strings" aria-label="Cordas"></section>
+
+      <div class="actions">
+        <button class="secondary-btn" id="tone-btn">Ouvir nota</button>
+        <button class="primary-btn" id="start-btn">Ativar microfone</button>
+      </div>
+
+      <p class="hint" id="hint">
+        Toque numa corda para ouvir a nota dela. O tom muda todas as cordas de uma vez; toque no
+        nome do tom para voltar ao padrão. O som é processado no seu aparelho: nada é enviado para a
+        internet.
+      </p>
+    </div>
+
+    <div id="metro-view" class="view" hidden>
+      <section class="metro">
+        <div class="bpm-readout">
+          <span class="bpm-value" id="bpm-value">90</span>
+          <span class="bpm-unit">BPM</span>
+        </div>
+
+        <div class="beats" id="beats" aria-hidden="true"></div>
+
+        <div class="bpm-control">
+          <button class="step-btn" id="bpm-down" aria-label="Diminuir 1 BPM">−</button>
+          <input
+            type="range"
+            id="bpm-range"
+            min="40"
+            max="220"
+            step="1"
+            value="90"
+            aria-label="Batidas por minuto"
+          />
+          <button class="step-btn" id="bpm-up" aria-label="Aumentar 1 BPM">+</button>
+        </div>
+
+        <div class="bpm-scale" aria-hidden="true">
+          <span>40</span><span>90</span><span>140</span><span>220</span>
+        </div>
+
+        <div class="metro-selects">
+          <label class="mini-pick">
+            <span>Compasso</span>
+            <select id="meter-select" aria-label="Compasso"></select>
+          </label>
+          <label class="mini-pick">
+            <span>Subdivisão</span>
+            <select id="subdiv-select" aria-label="Subdivisão do tempo"></select>
+          </label>
+        </div>
+
+        <div class="actions">
+          <button class="secondary-btn" id="tap-btn">Tocar no ritmo</button>
+          <button class="primary-btn" id="metro-btn">Começar</button>
+        </div>
+
+        <p class="hint">
+          O primeiro tempo de cada compasso soa mais agudo. Toque em "Tocar no ritmo" junto da
+          música até o BPM parar de mudar.
+        </p>
+      </section>
+    </div>
+
+    <div id="train-view" class="view" hidden>
+      <section class="train">
+        <div class="train-head">
+          <div>
+            <span class="train-kicker" id="train-kicker">Treino de ouvido</span>
+            <h2 class="train-title" id="train-title">Qual é o intervalo?</h2>
+          </div>
+          <div class="train-score">
+            <strong id="train-score">0 de 0</strong>
+            <span id="train-streak">Sequência 0</span>
+            <span id="train-record">Recorde 0</span>
+          </div>
+        </div>
+
+        <div class="train-modes" id="train-modes" role="group" aria-label="Tipo de exercício">
+          <button class="train-mode active" data-mode="interval" aria-pressed="true">Intervalo</button>
+          <button class="train-mode" data-mode="note" aria-pressed="false">Nota</button>
+          <button class="train-mode" data-mode="chord" aria-pressed="false">Acorde</button>
+          <button class="train-mode" data-mode="challenge" aria-pressed="false">Desafio</button>
+        </div>
+
+        <div class="train-actions">
+          <button class="secondary-btn" id="train-play">Ouvir o intervalo</button>
+          <button class="ghost-btn" id="train-both">Ouvir as duas juntas</button>
+        </div>
+
+        <div class="train-answers" id="train-answers" role="group" aria-label="Escolha o intervalo"></div>
+
+        <p class="train-feedback" id="train-feedback" aria-live="polite">
+          Toque em “Ouvir o intervalo” e escolha uma das opções.
+        </p>
+
+        <button class="primary-btn train-next" id="train-next" hidden>Próximo intervalo</button>
+      </section>
+
+      <details class="chord-guide">
+        <summary>O que é cada acorde? Ouça os exemplos</summary>
+        <ul class="guide-list" id="guide-list"></ul>
+      </details>
+
+      <p class="hint">
+        Em <strong>Intervalo</strong>, o app toca duas notas (em sequência ou juntas) e você diz qual
+        é o intervalo entre elas. Em <strong>Nota</strong>, toca uma nota só e você escolhe o nome
+        dela. Em <strong>Acorde</strong>, toca um acorde e você diz se ele é maior ou menor. Em
+        <strong>Desafio</strong>, os acordes ficam mais difíceis a cada 3 acertos (entram sétimas,
+        diminutos e aumentados) e um erro encerra a rodada. Os recordes ficam salvos no aparelho.
+      </p>
+    </div>
+
+    <div class="ios-tip" id="ios-tip" hidden>
+      Para instalar no iPhone: toque em <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.
+    </div>
+
+    <footer class="credit">Idealizador por: PV produções.</footer>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
