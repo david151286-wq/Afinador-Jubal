@@ -538,7 +538,7 @@ function loop() {
     const abs = Math.abs(cents);
     const inTune = abs <= 5 && clarity > 0.6;
     paintInTune(inTune);
-    el.needle.setAttribute('class', 'needle' + (inTune ? '' : abs <= 18 ? ' warm' : ' neutral'));
+    el.needle.setAttribute('class', 'needle' + (inTune ? '' : cents < 0 ? ' low' : ' high'));
     const msg = inTune ? 'No tom' : cents < 0 ? 'Afrouxe a corda' : 'Aperte a corda';
     if (el.status.textContent !== msg) el.status.textContent = msg;
   };
@@ -1309,6 +1309,7 @@ function setView(view) {
   el.tunerView.hidden = view !== 'tuner';
   el.metroView.hidden = view !== 'metro';
   el.trainView.hidden = view !== 'train';
+  document.body.dataset.view = view;
   el.chordsView.hidden = view !== 'chords';
   el.shapesView.hidden = view !== 'shapes';
   el.segButtons.forEach((b) => {

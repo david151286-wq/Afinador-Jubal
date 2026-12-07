@@ -1,4 +1,4 @@
-const CACHE = 'jubal-9b991a83';
+const CACHE = 'jubal-a1cd4454';
 const ASSETS = [
   './',
   './index.html',

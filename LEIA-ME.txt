@@ -68,6 +68,13 @@ Offline e atualização
   Ele calcula a versão do cache a partir do conteúdo dos arquivos e grava no
   sw.js. Sem isso, os aparelhos não percebem que houve mudança
 
+Visual (tema "Noite de palco")
+- Fundo índigo (calma e foco); cada aba tem a sua cor: Afinador verde,
+  Metrônomo âmbar, Treino violeta, Acordes coral, Formas azul-céu
+- Agulha do afinador: azul = corda frouxa, verde = afinado, laranja = esticada
+- Acerto em verde e erro em coral. Para combinar a barra do celular, ajuste
+  theme_color e background_color do manifest.json para #0e1020
+
 Estrutura
 - index.html    tela do app
 - styles.css    visual
