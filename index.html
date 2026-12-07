@@ -31,6 +31,7 @@
       <button class="seg-btn" data-view="train" role="tab" aria-selected="false">Treino</button>
       <button class="seg-btn" data-view="chords" role="tab" aria-selected="false">Acordes</button>
       <button class="seg-btn" data-view="shapes" role="tab" aria-selected="false">Formas</button>
+      <button class="seg-btn" data-view="theory" role="tab" aria-selected="false">Teoria</button>
     </div>
 
     <div id="tuner-view" class="view">
@@ -249,6 +250,56 @@
           marca a fundamental. O violão usa a afinação padrão (E A D G B E); “X” é corda que não
           toca e “O” é corda solta. Toque numa tecla para ouvir a nota.
         </p>
+      </section>
+    </div>
+
+    <div id="theory-view" class="view" hidden>
+      <section class="train theory">
+        <div>
+          <span class="train-kicker">Teoria simples</span>
+          <h2 class="train-title">Entenda a harmonia</h2>
+        </div>
+        <p class="hint">Escolha um tom e tudo abaixo muda junto: notas, acordes, ciclo e exemplos. Toque nos acordes para ouvir.</p>
+        <div class="metro-selects">
+          <label class="mini-pick"><span>Tonalidade</span><select id="th-key" aria-label="Tonalidade"></select></label>
+          <label class="mini-pick"><span>Modo</span>
+            <select id="th-mode" aria-label="Modo">
+              <option value="major">Maior (alegre)</option>
+              <option value="minor">Menor (sombrio)</option>
+            </select>
+          </label>
+        </div>
+        <label class="th-check"><input type="checkbox" id="th-seventh"> Acordes com sétima (mais jazz e bossa)</label>
+
+        <h3 class="sh-title">1. A escala: as 7 notas do tom</h3>
+        <div class="th-row" id="th-scale"></div>
+        <button class="secondary-btn" id="th-scale-play">Ouvir a escala</button>
+
+        <h3 class="sh-title">2. O campo harmônico: os acordes da família</h3>
+        <div class="th-row" id="th-field"></div>
+        <div class="th-legend">
+          <span class="fn-t"><i></i>Casa (tônica)</span>
+          <span class="fn-s"><i></i>Caminho (subdominante)</span>
+          <span class="fn-d"><i></i>Tensão (dominante)</span>
+        </div>
+
+        <h3 class="sh-title">3. Ciclo das quintas e das quartas</h3>
+        <div class="th-circle" id="th-circle"></div>
+        <p class="hint" id="th-caption"></p>
+        <div class="train-actions">
+          <button class="secondary-btn" id="th-cycle-q">Ouvir ciclo de quartas</button>
+          <button class="ghost-btn" id="th-cycle-f">Ouvir ciclo de quintas</button>
+        </div>
+        <p class="hint" id="th-cycle-info"></p>
+
+        <h3 class="sh-title">4. Progressões para ouvir</h3>
+        <label class="mini-pick"><span>Escolha um caminho</span><select id="th-prog" aria-label="Progressão"></select></label>
+        <div class="th-row" id="th-prog-view"></div>
+        <p class="hint" id="th-prog-desc"></p>
+        <button class="primary-btn" id="th-prog-play">Ouvir a progressão</button>
+
+        <h3 class="sh-title">Lições rápidas</h3>
+        <div id="th-lessons"></div>
       </section>
     </div>
 

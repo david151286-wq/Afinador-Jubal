@@ -53,6 +53,15 @@ Formas (aba Formas): violão e teclado
 - As formas são calculadas pelo app na afinação padrão (E A D G B E)
 - No teclado, toque numa tecla para ouvir a nota
 
+Teoria (aba Teoria): para aprender a tirar música de ouvido
+- Escolha o tom (maior ou menor) e veja a escala, o campo harmônico com as
+  três funções em cores (casa, caminho, tensão) e o ciclo das quintas, onde
+  os acordes da família aparecem lado a lado. Toque em qualquer um para ouvir
+- Ciclo de quartas e de quintas tocados com acordes de sétima, com o círculo
+  acendendo a cada passo
+- Progressões comuns (pop, rock, samba, bossa, jazz) em qualquer tom
+- Lições curtas, incluindo o passo a passo para tirar música de ouvido
+
 Ajustes (aba Afinador)
 - Notação C D E ou Dó Ré Mi, e Lá de referência de 432 a 444 Hz
 - Instrumento, tom, BPM, compasso e subdivisão são lembrados no aparelho
@@ -81,6 +90,7 @@ Estrutura
 - app.js        lógica (afinador, metrônomo, treino, laboratório de acordes)
 - chords.js     teoria de acordes (fórmulas, grafia das notas, inversões)
 - audio.js      síntese de som (nota dedilhada, nota contínua, clique) com limitador
+- teoria.js     lições, campo harmônico e ciclo das quintas
 - shapes.js     formas de acorde no violão e desenhos de violão e teclado
 - pitch.js      detecção de afinação
 - sw.js         cache offline e atualização

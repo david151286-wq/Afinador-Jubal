@@ -1,4 +1,4 @@
-const CACHE = 'jubal-a1cd4454';
+const CACHE = 'jubal-45f84d26';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const ASSETS = [
   './chords.js',
   './shapes.js',
   './audio.js',
+  './teoria.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',

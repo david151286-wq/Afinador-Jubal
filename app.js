@@ -1,5 +1,6 @@
 import { detectPitch, freqToNote, centsBetween, midiToFreq, setReference } from './pitch.js';
 import { pluck, sustain, click } from './audio.js';
+import { majorScale, signature, fieldChords, circleSvg, posPc, PROGS, LESSONS } from './teoria.js';
 import { GUITAR, findShapes, guitarSvg, pianoSvg } from './shapes.js';
 import { CHORD_TYPES, CHORD_BY_ID, ROOTS, DEGREE_NAMES, spell, chordMidis } from './chords.js';
 
@@ -140,6 +141,23 @@ const el = {
   shPiano: document.getElementById('sh-piano'),
   shPlayPiano: document.getElementById('sh-play-piano'),
   shArp: document.getElementById('sh-arp'),
+  thView: document.getElementById('theory-view'),
+  thKey: document.getElementById('th-key'),
+  thMode: document.getElementById('th-mode'),
+  thSeventh: document.getElementById('th-seventh'),
+  thScale: document.getElementById('th-scale'),
+  thScalePlay: document.getElementById('th-scale-play'),
+  thField: document.getElementById('th-field'),
+  thCircle: document.getElementById('th-circle'),
+  thCaption: document.getElementById('th-caption'),
+  thCycleQ: document.getElementById('th-cycle-q'),
+  thCycleF: document.getElementById('th-cycle-f'),
+  thCycleInfo: document.getElementById('th-cycle-info'),
+  thProg: document.getElementById('th-prog'),
+  thProgPlay: document.getElementById('th-prog-play'),
+  thProgView: document.getElementById('th-prog-view'),
+  thProgDesc: document.getElementById('th-prog-desc'),
+  thLessons: document.getElementById('th-lessons'),
 };
 
 const HINT_DEFAULT = el.hint.textContent.trim().replace(/\s+/g, ' ');
@@ -1291,12 +1309,186 @@ el.shPiano.addEventListener('click', (e) => {
   scheduleTrainNote(midiToFreq(Number(key.dataset.midi)), ctx.currentTime + 0.05, 1.4);
 });
 
+/* ---------------- teoria ---------------- */
+
+const th = { pos: Math.min(11, Math.max(0, cfg.thPos | 0)), minor: !!cfg.thMinor, sev: !!cfg.thSev, prog: 0 };
+const chordText = (name, sym) => fmt(name) + (cfg.solfege && sym ? ' ' : '') + sym;
+const sigText = (pos) => { const s = signature(pos); return s.n === 0 ? 'sem ♯ ou ♭' : `${s.n}${s.kind}`; };
+const thField = () => fieldChords(th.pos, th.minor, th.sev);
+const thNotes = (c, q = c.q) => chordMidis(48 + c.pc, CHORD_BY_ID[q], 0);
+let thTimers = [];
+
+function saveTheory() {
+  cfg.thPos = th.pos; cfg.thMinor = th.minor; cfg.thSev = th.sev;
+  saveCfg();
+}
+
+function thChord(notes, at, dur = 1.6) {
+  const ctx = toneContext();
+  if (ctx.state !== 'running') ctx.resume();
+  const t = at == null ? ctx.currentTime + 0.08 : at;
+  notes.forEach((m, i) => scheduleTrainNote(midiToFreq(m), t + i * 0.03, dur, voiceLevel(notes.length)));
+}
+
+function thSeq(list, onStep, step = 1.25) {
+  const ctx = toneContext();
+  if (ctx.state !== 'running') ctx.resume();
+  thTimers.forEach(clearTimeout);
+  thTimers = [];
+  const t0 = ctx.currentTime + 0.1;
+  list.forEach((notes, k) => {
+    thChord(notes, t0 + k * step, step + 0.5);
+    thTimers.push(setTimeout(() => onStep(k), Math.max(0, (t0 + k * step - ctx.currentTime) * 1000)));
+  });
+  thTimers.push(setTimeout(() => onStep(-1), (t0 + list.length * step - ctx.currentTime) * 1000 + 400));
+}
+
+function thProgSteps(p) {
+  const f = thField();
+  return p.s.map((st) => {
+    const d = typeof st === 'number' ? st : st[0];
+    const q = typeof st === 'number' ? f[d].q : st[1];
+    return { name: f[d].name, sym: CHORD_BY_ID[q].sym, notes: thNotes(f[d], q) };
+  });
+}
+
+function refreshTheory() {
+  const sc = majorScale(th.pos);
+  const rot = th.minor ? 5 : 0;
+  const field = thField();
+  const progs = PROGS[th.minor ? 'minor' : 'major'];
+  th.prog = Math.min(th.prog, progs.length - 1);
+
+  el.thKey.innerHTML = '';
+  for (let i = 0; i < 12; i++) {
+    const s = majorScale(i);
+    el.thKey.add(new Option(`${fmt(th.minor ? s[5].name : s[0].name)} ${th.minor ? 'menor' : 'maior'}${i === 0 ? '' : ` · ${sigText(i)}`}`, String(i)));
+  }
+  el.thKey.value = String(th.pos);
+  el.thMode.value = th.minor ? 'minor' : 'major';
+  el.thSeventh.checked = th.sev;
+
+  el.thScale.innerHTML = '';
+  for (let k = 0; k < 7; k++) {
+    const b = document.createElement('div');
+    b.className = 'th-chip';
+    b.innerHTML = `<b>${k + 1}</b><span>${fmt(sc[(k + rot) % 7].name)}</span>`;
+    el.thScale.appendChild(b);
+  }
+
+  el.thField.innerHTML = '';
+  field.forEach((c) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `th-chip fn-${c.fn}`;
+    b.dataset.d = String(c.d);
+    b.setAttribute('aria-label', `Ouvir ${c.numeral}, ${chordText(c.name, c.sym)}`);
+    b.innerHTML = `<b>${c.numeral}</b><span>${chordText(c.name, c.sym)}</span>`;
+    el.thField.appendChild(b);
+  });
+
+  el.thCircle.innerHTML = circleSvg(th.pos, th.minor, fmt);
+  const tonic = fmt(sc[rot].name);
+  const other = th.minor ? `${fmt(sc[0].name)} maior` : `${fmt(sc[5].name)} menor`;
+  el.thCaption.textContent =
+    `${tonic} ${th.minor ? 'menor' : 'maior'}: armadura ${sigText(th.pos)}; mesmas notas de ${other}. ` +
+    `${field[3].numeral} (${chordText(field[3].name, field[3].sym)}), ${field[0].numeral} (${chordText(field[0].name, field[0].sym)}) ` +
+    `e ${field[4].numeral} (${chordText(field[4].name, field[4].sym)}) ficam lado a lado no ciclo. Toque num tom do círculo para mudar.`;
+
+  el.thProg.innerHTML = '';
+  progs.forEach((p, i) => el.thProg.add(new Option(`${p.n ? `${p.n}: ` : ''}${p.l}`, String(i))));
+  el.thProg.value = String(th.prog);
+  const prog = progs[th.prog];
+  el.thProgDesc.textContent = prog.d;
+  const steps = thProgSteps(prog);
+  const nums = prog.l.split(' – ');
+  el.thProgView.innerHTML = '';
+  steps.forEach((st, i) => {
+    const d = document.createElement('div');
+    d.className = 'th-chip';
+    d.innerHTML = `<b>${nums[i]}</b><span>${chordText(st.name, st.sym)}</span>`;
+    el.thProgView.appendChild(d);
+  });
+}
+
+function thCycle(dir) {
+  const list = [];
+  const order = [];
+  const names = [];
+  for (let k = 0; k < 12; k++) {
+    const p = (th.pos + dir * k + 12) % 12;
+    order.push(p);
+    names.push(`${fmt(majorScale(p)[0].name)}7`);
+    list.push(chordMidis(48 + posPc(p), CHORD_BY_ID.dom7, 0));
+  }
+  el.thCycleInfo.textContent = `${names.join(' → ')} → ${names[0]}. ${dir < 0
+    ? 'Cada acorde “cai” no próximo: a raiz desce uma quinta.'
+    : 'Subindo de quinta em quinta: o som fica mais brilhante a cada passo.'}`;
+  thSeq(list, (k) => {
+    el.thCircle.querySelectorAll('.cf.play').forEach((n) => n.classList.remove('play'));
+    if (k < 0) return;
+    const n = el.thCircle.querySelector(`.cf[data-pos="${order[k]}"][data-minor="0"]`);
+    if (n) n.classList.add('play');
+  }, 0.9);
+}
+
+el.thKey.addEventListener('change', () => { th.pos = Number(el.thKey.value); saveTheory(); refreshTheory(); });
+el.thMode.addEventListener('change', () => { th.minor = el.thMode.value === 'minor'; th.prog = 0; saveTheory(); refreshTheory(); });
+el.thSeventh.addEventListener('change', () => { th.sev = el.thSeventh.checked; saveTheory(); refreshTheory(); });
+el.thProg.addEventListener('change', () => { th.prog = Number(el.thProg.value); refreshTheory(); });
+el.thCycleQ.addEventListener('click', () => thCycle(-1));
+el.thCycleF.addEventListener('click', () => thCycle(1));
+
+el.thField.addEventListener('click', (e) => {
+  const b = e.target.closest('.th-chip');
+  if (b) thChord(thNotes(thField()[Number(b.dataset.d)]));
+});
+
+el.thCircle.addEventListener('click', (e) => {
+  const seg = e.target.closest('.cf');
+  if (!seg) return;
+  th.pos = Number(seg.dataset.pos);
+  th.minor = seg.dataset.minor === '1';
+  th.prog = 0;
+  saveTheory();
+  refreshTheory();
+  thChord(thNotes(thField()[0]));
+});
+
+el.thScalePlay.addEventListener('click', () => {
+  const sc = majorScale(th.pos);
+  const rot = th.minor ? 5 : 0;
+  const tonic = sc[rot].pc;
+  const start = 55 + ((tonic - 7 + 12) % 12);
+  const ctx = toneContext();
+  if (ctx.state !== 'running') ctx.resume();
+  thTimers.forEach(clearTimeout);
+  thTimers = [];
+  const chips = Array.from(el.thScale.children);
+  const t0 = ctx.currentTime + 0.1;
+  for (let k = 0; k < 8; k++) {
+    const midi = k === 7 ? start + 12 : start + ((sc[(k + rot) % 7].pc - tonic + 12) % 12);
+    scheduleTrainNote(midiToFreq(midi), t0 + k * 0.42, 1, 0.22);
+    thTimers.push(setTimeout(() => chips.forEach((c, i) => c.classList.toggle('on', i === k % 7)), k * 420 + 100));
+  }
+  thTimers.push(setTimeout(() => chips.forEach((c) => c.classList.remove('on')), 8 * 420 + 500));
+});
+
+el.thProgPlay.addEventListener('click', () => {
+  const steps = thProgSteps(PROGS[th.minor ? 'minor' : 'major'][th.prog]);
+  const chips = Array.from(el.thProgView.children);
+  thSeq(steps.map((s) => s.notes), (k) => chips.forEach((c, i) => c.classList.toggle('on', i === k)));
+});
+
+el.thLessons.innerHTML = LESSONS.map((l) => `<details class="lesson"${l.open ? ' open' : ''}><summary>${l.t}</summary>${l.h}</details>`).join('');
+
 function refreshNotation() {
   buildTuningSelect();
   applyTuning();
   buildChordGuide();
   buildLabOptions();
   refreshLab();
+  refreshTheory();
   updateTrainModeUi();
   if (train.options.length) newTrainQuestion();
 }
@@ -1312,6 +1504,7 @@ function setView(view) {
   document.body.dataset.view = view;
   el.chordsView.hidden = view !== 'chords';
   el.shapesView.hidden = view !== 'shapes';
+  el.thView.hidden = view !== 'theory';
   el.segButtons.forEach((b) => {
     const on = b.dataset.view === view;
     b.classList.toggle('active', on);
@@ -1326,6 +1519,11 @@ function setView(view) {
   if (view === 'train' && train.options.length === 0) newTrainQuestion();
   if (view === 'chords') refreshLab();
   if (view === 'shapes') refreshShapes();
+  if (view === 'theory') refreshTheory();
+  setTimeout(() => {
+    const act = document.querySelector('.seg-btn.active');
+    if (act && act.scrollIntoView) act.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  }, 0);
 }
 
 el.segButtons.forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
