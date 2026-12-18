@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "Jubal — Afinador, Metrônomo e Treino de Ouvido",
   "short_name": "Jubal",
   "description": "Afinador por microfone, metrônomo e treino de ouvido no mesmo app, para violão, baixo, ukulele e mais. Funciona offline.",
@@ -28,5 +29,10 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "categories": [
+    "music",
+    "utilities",
+    "education"
   ]
 }
