@@ -1,11 +1,14 @@
-const CACHE = 'jubal-v33';
+const CACHE = 'jubal-45f84d26';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './pitch.js',
-  './synth.js',
+  './chords.js',
+  './shapes.js',
+  './audio.js',
+  './teoria.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -13,12 +16,12 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll(ASSETS))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
+});
+
+// o app pede a troca de versão (botão "Atualizar"), sem interromper quem está usando
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -30,35 +33,22 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Cache primeiro (abre rápido e funciona offline), mas atualiza o cache em segundo plano:
-// quem abre o app com internet recebe a versão nova na visita seguinte.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-  if (new URL(req.url).origin !== self.location.origin) return;
 
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cached) => {
-      const network = fetch(req)
+      if (cached) return cached;
+      return fetch(req)
         .then((res) => {
-          if (res && res.ok) {
+          if (res && res.ok && new URL(req.url).origin === self.location.origin) {
             const copy = res.clone();
             caches.open(CACHE).then((cache) => cache.put(req, copy));
           }
           return res;
         })
-        .catch(() => null);
-
-      if (cached) {
-        event.waitUntil(network);
-        return cached;
-      }
-      return network.then((res) => {
-        if (res) return res;
-        // sem rede e sem cache: só páginas voltam para a tela inicial; scripts/imagens falham de verdade
-        if (req.mode === 'navigate') return caches.match('./');
-        return Response.error();
-      });
+        .catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()));
     })
   );
 });
