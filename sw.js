@@ -1,14 +1,16 @@
-const CACHE = 'jubal-45f84d26';
+const CACHE = 'jubal-c8758746';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './pitch.js',
-  './chords.js',
-  './shapes.js',
-  './audio.js',
-  './teoria.js',
+  './synth.js',
+  './base.js',
+  './formas.js',
+  './acordes.js',
+  './estudo.js',
+  './licoes.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -36,18 +38,20 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  if (new URL(req.url).origin !== self.location.origin) return;
 
   event.respondWith(
     caches.match(req, { ignoreSearch: true }).then((cached) => {
       if (cached) return cached;
       return fetch(req)
         .then((res) => {
-          if (res && res.ok && new URL(req.url).origin === self.location.origin) {
+          if (res && res.ok) {
             const copy = res.clone();
             caches.open(CACHE).then((cache) => cache.put(req, copy));
           }
           return res;
         })
+        // sem rede e sem cache: só páginas voltam para a tela inicial; scripts e imagens falham de verdade
         .catch(() => (req.mode === 'navigate' ? caches.match('./index.html') : Response.error()));
     })
   );

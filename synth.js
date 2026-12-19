@@ -27,12 +27,14 @@ function normalize(out, peak = 0.95) {
   return out;
 }
 
-/* ---------------- violão: corda dedilhada (Karplus-Strong) ---------------- */
+/* ---------------- cordas dedilhadas (Karplus-Strong) ---------------- */
 
-export function renderGuitar(freq, sampleRate, seconds) {
+// Modelo físico simples de uma corda: um laço de atraso com perda. O comprimento do laço
+// dá a afinação; o filtro de média apaga os agudos aos poucos, como numa corda de verdade.
+function karplus(freq, sampleRate, seconds, o) {
   const len = Math.max(1, Math.ceil(seconds * sampleRate));
   const out = new Float32Array(len);
-  const rand = makeRandom(freq);
+  const rand = makeRandom(freq + (o.seed || 0));
 
   // atraso total do laço = período. O filtro de média gasta 0,5 amostra;
   // um filtro passa-tudo ajusta a parte fracionária para a afinação ficar exata.
@@ -44,14 +46,14 @@ export function renderGuitar(freq, sampleRate, seconds) {
   // excitação: ruído suavizado (palheta/dedo) com efeito da posição do toque na corda
   const line = new Float64Array(N);
   for (let i = 0; i < N; i++) line[i] = rand();
-  for (let i = 1; i < N; i++) line[i] = 0.55 * line[i] + 0.45 * line[i - 1];
-  const k = Math.max(1, Math.round(N * 0.14));
+  const a = o.smooth;
+  for (let i = 1; i < N; i++) line[i] = a * line[i] + (1 - a) * line[i - 1];
+  const k = Math.max(1, Math.round(N * o.pick));
   const shaped = new Float64Array(N);
-  for (let i = 0; i < N; i++) shaped[i] = line[i] - 0.75 * line[(i + k) % N];
+  for (let i = 0; i < N; i++) shaped[i] = line[i] - o.comb * line[(i + k) % N];
   line.set(shaped);
 
-  // corda grave soa mais tempo, aguda some mais rápido
-  const t60 = Math.max(1.8, 5.2 - freq / 220);
+  const t60 = o.t60(freq);
   const g = Math.min(0.9995, Math.exp(Math.log(0.001) / (freq * t60)));
 
   let idx = 0;
@@ -70,15 +72,42 @@ export function renderGuitar(freq, sampleRate, seconds) {
     idx += 1;
     if (idx >= N) idx = 0;
   }
+  return out;
+}
 
-  // pequeno "corpo" do violão: leve realce de graves e médios nos primeiros instantes
+// Violão: corda de aço/nylon com um pouco de "corpo" de caixa acústica.
+export function renderGuitar(freq, sampleRate, seconds) {
+  const out = karplus(freq, sampleRate, seconds, {
+    smooth: 0.55, pick: 0.14, comb: 0.75, t60: (f) => Math.max(1.8, 5.2 - f / 220),
+  });
   let lp = 0;
   const a = Math.min(0.95, (TWO_PI * 900) / (TWO_PI * 900 + sampleRate));
-  for (let n = 0; n < len; n++) {
+  for (let n = 0; n < out.length; n++) {
     lp += a * (out[n] - lp);
     out[n] = out[n] * 0.78 + lp * 0.55;
   }
+  return normalize(out);
+}
 
+// Guitarra elétrica (som limpo): mais brilho e sustain, captador perto da ponte,
+// leve saturação de amplificador e corte dos agudos mais ásperos.
+export function renderElectric(freq, sampleRate, seconds) {
+  const out = karplus(freq, sampleRate, seconds, {
+    smooth: 0.82, pick: 0.1, comb: 0.9, seed: 3, t60: (f) => Math.max(3.4, 9 - f / 140),
+  });
+  normalize(out, 0.9);
+  const drive = 2.2;
+  const norm = Math.tanh(drive);
+  let lp = 0;
+  const a = 1 - Math.exp((-TWO_PI * 4200) / sampleRate);
+  let hp = 0;
+  const b = 1 - Math.exp((-TWO_PI * 70) / sampleRate);
+  for (let n = 0; n < out.length; n++) {
+    const sat = Math.tanh(out[n] * drive) / norm;
+    lp += a * (sat - lp);
+    hp += b * (lp - hp);
+    out[n] = lp - hp;
+  }
   return normalize(out);
 }
 
@@ -143,5 +172,30 @@ export function renderPiano(freq, sampleRate, seconds) {
   const atk = Math.min(len, Math.floor(sampleRate * 0.003));
   for (let n = 0; n < atk; n++) out[n] *= n / atk;
 
+  return normalize(out);
+}
+
+/* ---------------- teclado elétrico (estilo Rhodes, por modulação de frequência) ---------------- */
+
+export function renderEPiano(freq, sampleRate, seconds) {
+  const len = Math.max(1, Math.ceil(seconds * sampleRate));
+  const out = new Float32Array(len);
+  const w = (TWO_PI * freq) / sampleRate;
+  const t60 = Math.min(5, Math.max(1.5, 6 - freq / 150));
+  const tau = t60 / 6.9;
+  let ph = 0;
+  for (let n = 0; n < len; n++) {
+    const t = n / sampleRate;
+    // o índice de modulação começa alto (ataque brilhante, "dente" da palheta) e se acalma
+    const index = 1.5 * Math.exp(-t / 0.4) + 0.3;
+    const carrier = Math.sin(ph + index * Math.sin(ph));
+    const bell = 0.16 * Math.sin(14 * ph) * Math.exp(-t / 0.03);
+    const octave = 0.22 * Math.sin(2 * ph) * Math.exp(-t / (tau * 0.35));
+    const tremolo = 1 + 0.07 * Math.sin(TWO_PI * 5.2 * t) * Math.min(1, t / 0.4);
+    out[n] = (carrier + bell + octave) * Math.exp(-t / tau) * tremolo;
+    ph += w;
+  }
+  const atk = Math.min(len, Math.floor(sampleRate * 0.004));
+  for (let n = 0; n < atk; n++) out[n] *= n / atk;
   return normalize(out);
 }
